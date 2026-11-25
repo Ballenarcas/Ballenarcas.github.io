@@ -204,52 +204,54 @@ float height(vec3 p) {
   return fbm(q) * 0.75 + 0.14 * pow(cracks, 16.0);
 }
 
-// BOOOST: a world of energy. Plates of dark polished rock, split by rivers of blue-white light that
-// run hot in their middle, with a few bright vents. Its own surface, independent of the source pack.
-vec3 booostWarp(vec3 p) { return p * 2.3 + uSeed + (vec3(fbm(p * 1.4 + 3.1), fbm(p * 1.4 + 7.7), fbm(p * 1.4 + 1.3)) - 0.5) * 0.9; }
-// Height: plates stand up, rivers cut down between them.
-float booostHeight(vec3 p) {
-  vec3 q = booostWarp(p);
-  vec3 big = cells(q);
-  vec3 small = cells(q * 2.6 + 4.0);
-  float plates = smoothstep(0.0, 0.16, big.y);
-  float cracks = mix(1.0, smoothstep(0.0, 0.08, small.y), step(0.45, small.z) * 0.6);
-  return plates * cracks + fbm(p * 18.0) * 0.06;
+// BOOOST: a calm world of energy. A whole, smooth globe of deep blue cloud bands, with streams of
+// light flowing along its latitudes like a current, a soft glowing belt at the equator and auroras
+// round both poles. The energy runs over the planet in order; nothing is cracked or breaking.
+float booostFlow(vec3 p) {
+  // Latitude, bent by slow turbulence so the bands meander like a gas giant's.
+  vec3 q = p * vec3(1.6, 1.0, 1.6) + uSeed;
+  return p.y + (fbm(q * 1.3) - 0.5) * 0.22 + (fbm(q * 3.1 + 4.0) - 0.5) * 0.06;
 }
 void booost(vec3 p, vec3 T, vec3 B, out vec3 albedo, out vec3 emit, out vec3 nObj, out float gloss, out float shine) {
-  vec3 q = booostWarp(p);
-  vec3 big = cells(q);
-  vec3 small = cells(q * 2.6 + 4.0);
-  float flow = fbm(q * 1.7 + 5.0);
-  // Rivers: wide where the flow is strong; the small cracks carry light only in some plates.
-  float width = mix(0.025, 0.085, smoothstep(0.3, 0.7, flow));
-  float river = 1.0 - smoothstep(0.0, width, big.y);
-  float crack = (1.0 - smoothstep(0.0, width * 0.45, small.y)) * step(0.45, small.z) * smoothstep(0.35, 0.6, flow);
-  float heat = max(river, crack * 0.7) * (0.65 + 0.55 * fbm(q * 4.0 + 2.0));
-  // Vents: a bright point in the middle of a few plates.
-  float vent = exp(-big.x * big.x * 90.0) * step(0.9, big.z);
-  // Rock: graphite and steel blue, each plate a little different, cooler and darker by the rivers.
-  float tone = 0.35 + 0.65 * big.z;
-  vec3 rock = mix(vec3(0.018, 0.022, 0.034), vec3(0.09, 0.11, 0.15), tone * (0.7 + 0.6 * fbm(p * 9.0)));
-  rock = mix(rock, vec3(0.16, 0.19, 0.24), smoothstep(0.62, 0.95, fbm(p * 5.0 + 9.0)) * 0.5);
-  float scorch = 1.0 - smoothstep(width, width * 3.5, big.y);
-  albedo = rock * (1.0 - 0.6 * scorch);
-  // Light: deep blue at the edges of a river, ice blue inside, white where it runs hottest.
-  vec3 deep = vec3(0.02, 0.18, 0.9);
-  vec3 ice = vec3(0.35, 0.8, 1.0);
-  emit = mix(deep, ice, smoothstep(0.3, 0.85, heat)) * heat * 1.5;
-  emit += vec3(0.9, 0.97, 1.0) * pow(smoothstep(0.55, 1.0, heat), 3.0) * 1.2;
-  emit += deep * scorch * 0.12;
-  emit += mix(ice, vec3(1.0), 0.5) * vent * 1.6;
-  // Relief from the height, by small steps across the surface.
-  float d = 0.0025;
-  float h0 = booostHeight(p);
-  float hT = booostHeight(normalize(p + T * d));
-  float hB = booostHeight(normalize(p + B * d));
-  nObj = normalize(p - ((hT - h0) * T + (hB - h0) * B) / d * 0.022);
-  // The plates are polished: sharp highlights on the rock, none on the light.
-  gloss = 0.5 * (1.0 - smoothstep(0.0, 0.5, heat));
-  shine = 70.0;
+  float lat = booostFlow(p);
+  // Cloud bands: midnight blue to steel blue, a few wide light bands among them.
+  float bands = 0.5 + 0.5 * sin(lat * 17.0) * 0.6 + 0.2 * sin(lat * 41.0 + 1.3);
+  float wide = smoothstep(0.55, 0.9, 0.5 + 0.5 * sin(lat * 6.0 + 0.8));
+  vec3 night = vec3(0.012, 0.022, 0.07);
+  vec3 steel = vec3(0.07, 0.12, 0.26);
+  vec3 pale = vec3(0.24, 0.36, 0.58);
+  albedo = mix(night, steel, clamp(bands, 0.0, 1.0));
+  albedo = mix(albedo, pale, wide * 0.55);
+  albedo *= (0.85 + 0.3 * fbm(p * 7.0 + uSeed)) * 0.62;
+
+  // Streams of light: thin threads that follow the bands, in some bands only, fading in and out
+  // along their length, so they read as a current, not as cracks.
+  float threads = pow(1.0 - abs(sin(lat * 58.0)), 18.0);
+  float along = smoothstep(0.42, 0.72, fbm(vec3(atan(p.z, p.x) * 1.6, lat * 9.0, uSeed)));
+  float chosen = smoothstep(0.1, 0.6, sin(lat * 9.0 + 2.0));
+  float stream = threads * along * chosen;
+  // The equatorial belt: a soft band of light with a brighter core.
+  float eq = exp(-pow(lat / 0.07, 2.0));
+  float core = exp(-pow(lat / 0.018, 2.0)) * (0.6 + 0.4 * fbm(p * 6.0 + 2.0));
+  // Auroras: rings of light round both poles, uneven along their length.
+  float ang = atan(p.z, p.x);
+  float ring = exp(-pow((abs(p.y) - 0.88) / 0.025, 2.0)) * (0.45 + 0.55 * smoothstep(0.3, 0.7, fbm(vec3(ang * 2.0, p.y * 3.0, uSeed + 7.0))));
+  vec3 deep = vec3(0.05, 0.3, 1.0);
+  vec3 ice = vec3(0.45, 0.85, 1.0);
+  emit = ice * stream * 1.1 + deep * eq * 0.3 + mix(deep, ice, 0.6) * core * 0.55 + mix(ice, vec3(0.7, 0.6, 1.0), 0.3) * ring * 0.7;
+
+  // Very gentle relief: the bands are cloud, not rock.
+  float d = 0.003;
+  float h0 = bands * 0.5 + wide * 0.3;
+  vec3 pT = normalize(p + T * d);
+  vec3 pB = normalize(p + B * d);
+  float lT = booostFlow(pT);
+  float lB = booostFlow(pB);
+  float hT = (0.5 + 0.5 * sin(lT * 17.0) * 0.6 + 0.2 * sin(lT * 41.0 + 1.3)) * 0.5 + smoothstep(0.55, 0.9, 0.5 + 0.5 * sin(lT * 6.0 + 0.8)) * 0.3;
+  float hB = (0.5 + 0.5 * sin(lB * 17.0) * 0.6 + 0.2 * sin(lB * 41.0 + 1.3)) * 0.5 + smoothstep(0.55, 0.9, 0.5 + 0.5 * sin(lB * 6.0 + 0.8)) * 0.3;
+  nObj = normalize(p - ((hT - h0) * T + (hB - h0) * B) / d * 0.004);
+  gloss = 0.12;
+  shine = 24.0;
 }
 
 void surface(vec3 vP) {
