@@ -16,11 +16,10 @@ status: "completed"
 featured: true
 categories: ["Agentes", "TypeScript", "Hackathon"]
 date: 2026-12-03
-cover: "../../../assets/projects/ciclo/cover-es.jpg"
-coverAlt: "El bucle de /ciclo: story-creator, story-publisher, spec-creator, test-creator, code-writer y code-reviewer, con tres puertas humanas y las vueltas de corrección"
+cover: "../../../assets/projects/ciclo/sistema-agentes.jpg"
+coverAlt: "El sistema de agentes: /ciclo encadena story-creator, story-publisher, spec-creator, test-creator, code-writer y code-reviewer, con tres puertas humanas, las vueltas de corrección y la memoria compartida"
 gallery:
   - { src: "../../../assets/projects/ciclo/review-es.jpg", alt: "Informe de code-reviewer sobre US-21: el criterio CA3 pasa sin código y la historia vuelve a la spec" }
-  - { src: "../../../assets/projects/ciclo/agentic-loop.jpg", alt: "El diagrama original del bucle de agentes, tal como está en el repositorio" }
 order: 2
 ---
 
@@ -36,7 +35,7 @@ Un comando, `/ciclo`, convierte una épica o un cambio de requisitos en historia
 
 Las personas deciden en tres puertas: aprobar las historias, aprobar la spec y fusionar la PR. Ningún agente se aprueba a sí mismo.
 
-![El bucle de /ciclo: seis agentes, tres puertas humanas y las vueltas de corrección al primer eslabón roto](../../../assets/projects/ciclo/cover-es.jpg)
+![El sistema de agentes: /ciclo encadena story-creator, story-publisher, spec-creator, test-creator, code-writer y code-reviewer, con tres puertas humanas, las vueltas de corrección y la memoria compartida](../../../assets/projects/ciclo/sistema-agentes-full.png)
 
 Cada criterio lleva su id, como `[US-21] CA3`, en la historia, el issue, la spec y el nombre del test, así que un `git grep` enseña la cadena entera. Con este ciclo entregamos 26 historias en `main`, 15 specs y más de 200 tests, y 62 informes de revisión dejan trazada cada vuelta de corrección.
 

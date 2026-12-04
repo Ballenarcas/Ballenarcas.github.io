@@ -16,11 +16,10 @@ status: "completed"
 featured: true
 categories: ["Agents", "TypeScript", "Hackathon"]
 date: 2026-12-03
-cover: "../../../assets/projects/ciclo/cover-en.jpg"
-coverAlt: "The /ciclo loop: story-creator, story-publisher, spec-creator, test-creator, code-writer and code-reviewer, with three human gates and the correction rounds"
+cover: "../../../assets/projects/ciclo/sistema-agentes.jpg"
+coverAlt: "The agent system: /ciclo chains story-creator, story-publisher, spec-creator, test-creator, code-writer and code-reviewer, with three human gates, the correction rounds and the shared memory"
 gallery:
   - { src: "../../../assets/projects/ciclo/review-en.jpg", alt: "code-reviewer's report on US-21: criterion CA3 passes without code and the story goes back to the spec" }
-  - { src: "../../../assets/projects/ciclo/agentic-loop.jpg", alt: "The original diagram of the agent loop, as it is in the repository" }
 order: 2
 ---
 
@@ -36,7 +35,7 @@ One command, `/ciclo`, turns an epic or a requirement change into stories, issue
 
 People decide at three gates: approving the stories, approving the spec and merging the PR. No agent approves its own work.
 
-![The /ciclo loop: six agents, three human gates and the correction rounds back to the first broken link](../../../assets/projects/ciclo/cover-en.jpg)
+![The agent system: /ciclo chains story-creator, story-publisher, spec-creator, test-creator, code-writer and code-reviewer, with three human gates, the correction rounds and the shared memory](../../../assets/projects/ciclo/sistema-agentes-full.png)
 
 Every criterion carries its id, such as `[US-21] CA3`, in the story, the issue, the spec and the test name, so one `git grep` shows the whole chain. With this loop we delivered 26 stories to `main`, 15 specs and more than 200 tests, and 62 review reports trace every correction round.
 
