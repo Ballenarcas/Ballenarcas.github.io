@@ -394,10 +394,14 @@ html:not(.js) .exp-shot video { display: none; }
 .pbody h2 { font-family: var(--display); font-weight: 300; font-size: clamp(26px, 2.8vw, 40px); letter-spacing: -0.02em; line-height: 1.1; color: var(--ink); margin-top: clamp(32px, 5vw, 56px); }
 .pbody h2:first-child { margin-top: 0; }
 .pbody p, .pbody li { max-width: 62ch; text-shadow: 0 0 18px rgba(8, 7, 17, 0.95), 0 0 3px rgba(8, 7, 17, 0.8); }
+/* A picture in a case study (a diagram) takes the whole width of the text. */
+.pbody > p:has(> img) { max-width: none; margin-block: clamp(16px, 3vw, 40px); }
+.pbody img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; }
 @media (min-width: 900px) {
   .pbody { grid-template-columns: repeat(12, minmax(0, 1fr)); }
   .pbody > h2 { grid-column: 1 / 5; margin-top: clamp(40px, 6vw, 88px); }
   .pbody > :not(h2) { grid-column: 6 / 13; }
+  .pbody > p:has(> img) { grid-column: 1 / -1; }
   .pbody > h2 + * { margin-top: clamp(40px, 6vw, 88px); padding-top: 0.5em; }
   .pbody > h2:first-child, .pbody > h2:first-child + * { margin-top: 0; }
 }

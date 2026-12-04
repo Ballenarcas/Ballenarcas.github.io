@@ -1,0 +1,60 @@
+---
+title: "BiciCampus"
+tagline: "Six agents, three human gates and one command: /ciclo."
+summary: "An agent system that turns an epic into stories, specs, tests, code and a reviewed PR, with people at the critical points. Built at a hackathon to make BiciCampus."
+role: "Agent system design, in a team of four"
+context: "NTT DATA x UPV Hackathon"
+year: 2026
+stack: ["Claude Code", "Subagents", "Skills", "OpenSpec", "Sonnet and Haiku", "TypeScript", "Express", "SQLite", "React", "Vitest"]
+repo: "https://github.com/Fog-coder/bicicampus-hackathon"
+accent: "#5CC8B0"
+planet: "network"
+accent2: "#B9A0F0"
+planetSize: "medium"
+status: "completed"
+featured: true
+categories: ["Agents", "TypeScript", "Hackathon"]
+date: 2026-12-03
+cover: "../../../assets/projects/bicicampus/cover-en.jpg"
+coverAlt: "The /ciclo loop: story-creator, story-publisher, spec-creator, test-creator, code-writer and code-reviewer, with three human gates and the correction rounds"
+gallery:
+  - { src: "../../../assets/projects/bicicampus/review-en.jpg", alt: "code-reviewer's report on US-21: criterion CA3 passes without code and the story goes back to the spec" }
+  - { src: "../../../assets/projects/bicicampus/agentic-loop.jpg", alt: "The original diagram of the agent loop, as it is in the repository" }
+order: 2
+---
+
+## The problem
+
+At the NTT DATA x UPV Agentic Engineering Hackathon the challenge was not the app but how it gets built. The agent system was 60 % of the mark and the product, BiciCampus, a bike and scooter loan service for the Vera campus, only 15 %. We had three days, four people and about $50 of budget each, and two requirement changes arrived halfway through the second day.
+
+An agent that codes fast is easy. The hard part is that it builds what was asked. The worst case is tests and code wrong in the same way: everything green and everything wrong.
+
+## The solution
+
+One command, `/ciclo`, turns an epic or a requirement change into stories, issues, specs, tests, code and a reviewed PR. Six subagents run it, each with one job: story-creator writes the stories with Gherkin criteria, story-publisher publishes them as issues, spec-creator writes the OpenSpec spec and its design, test-creator writes one test per criterion, code-writer implements until they pass and code-reviewer reviews twice, first the tests and then the code.
+
+People decide at three gates: approving the stories, approving the spec and merging the PR. No agent approves its own work.
+
+![The /ciclo loop: six agents, three human gates and the correction rounds back to the first broken link](../../../assets/projects/bicicampus/cover-en.jpg)
+
+Every criterion carries its id, such as `[US-21] CA3`, in the story, the issue, the spec and the test name, so one `git grep` shows the whole chain. With this loop we delivered 26 stories to `main`, 15 specs and more than 200 tests, and 62 review reports trace every correction round.
+
+## Technical decisions
+
+**Contracts as files.** Each agent receives paths and leaves a file: the epic, the stories, the issue, the spec with its `design.md`, the tests, the code and a report in `docs/trabajo/revisiones/`. The orchestrator passes paths, never content, so its context does not grow with every story.
+
+**Tests before the code, reviewed before it is written.** code-reviewer checks that every test fails without code, because a test that passes proves nothing. When something is wrong, it sends the work back to the first broken link in the chain spec → tests → code. In US-21 it found a criterion that passed without the daily cap and sent it back to the spec, not to whoever writes the code. Each loop allows two rounds at most; on the third, the cycle stops and asks a person for help.
+
+**One model per task.** Sonnet where there is reasoning to do: stories, specs and tests. Haiku for bounded work: publishing issues, implementing against reviewed tests and reviewing against a closed checklist. With the reviewer on Haiku, a story went from $1.62 to between $1.30 and $1.49. A hook measures the cost of every story: about $1.40 end to end.
+
+**Requirement changes need no other system.** CR1 went through the same `/ciclo` and the same gates. spec-creator modifies the existing spec with a delta instead of writing a new one, and the tests it makes obsolete are removed explicitly. It took six stories and $8.77.
+
+**Shared memory in the repository.** `.claude/memory/` keeps decisions, a glossary and lessons, versioned and append-only. Only the orchestrator writes it, when a story closes, and the subagents read it.
+
+## My part
+
+I drew the `/ciclo` loop, the diagram on this page. I closed the contracts between agents before the first cycle, added the shared memory and the cost measured per story, and moved the reviewer to Haiku.
+
+## What we learned
+
+A guardrail written in the prompt is not enough. In US-5, code-reviewer opened a PR without asking for the confirmation `CLAUDE.md` required, and the confirmation moved into the permissions. Tests do not see the screen either: E1 closed without an interface because no agent read the epic's wireframe, until story-creator learned to read it. And check what the CI checks: a green `npm test` is not enough if `npm run build` fails.
