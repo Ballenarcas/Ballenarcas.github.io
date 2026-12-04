@@ -45,6 +45,8 @@ export function orbitUi(scene: MoonScene): () => void {
     current = id;
     scene.focus(id);
     stage.classList.toggle('is-focus', !!id);
+    // The scene rail steps aside while an expedition is open: the panel takes that side.
+    document.documentElement.classList.toggle('orbit-open', !!id);
     labels.forEach((b) => b.setAttribute('aria-expanded', String(b.dataset.planet === id)));
     clearTimeout(openTimer);
     if (id) {
@@ -135,6 +137,7 @@ export function orbitUi(scene: MoonScene): () => void {
     document.removeEventListener('keydown', onKey);
     scene.onOrbit = null;
     scene.hover(null);
+    document.documentElement.classList.remove('orbit-open');
     // The camera flies back to the Moon while the next page comes in.
     scene.focus(null);
   };
