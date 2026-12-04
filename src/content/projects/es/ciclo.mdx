@@ -1,7 +1,7 @@
 ---
-title: "BiciCampus"
+title: "Ciclo"
 tagline: "Seis agentes, tres puertas humanas y un comando: /ciclo."
-summary: "Un sistema de agentes que convierte una épica en historias, specs, tests, código y una PR revisada, con personas en los puntos críticos. Hecho en una hackathon para construir BiciCampus."
+summary: "Un sistema de agentes que convierte una épica en historias, specs, tests, código y una PR revisada, con personas en los puntos críticos. Hecho en una hackathon para construir una app de préstamo de bicis."
 role: "Diseño del sistema de agentes, en un equipo de cuatro"
 context: "Hackathon NTT DATA x UPV"
 year: 2026
@@ -15,17 +15,17 @@ status: "completed"
 featured: true
 categories: ["Agentes", "TypeScript", "Hackathon"]
 date: 2026-12-03
-cover: "../../../assets/projects/bicicampus/cover-es.jpg"
+cover: "../../../assets/projects/ciclo/cover-es.jpg"
 coverAlt: "El bucle de /ciclo: story-creator, story-publisher, spec-creator, test-creator, code-writer y code-reviewer, con tres puertas humanas y las vueltas de corrección"
 gallery:
-  - { src: "../../../assets/projects/bicicampus/review-es.jpg", alt: "Informe de code-reviewer sobre US-21: el criterio CA3 pasa sin código y la historia vuelve a la spec" }
-  - { src: "../../../assets/projects/bicicampus/agentic-loop.jpg", alt: "El diagrama original del bucle de agentes, tal como está en el repositorio" }
+  - { src: "../../../assets/projects/ciclo/review-es.jpg", alt: "Informe de code-reviewer sobre US-21: el criterio CA3 pasa sin código y la historia vuelve a la spec" }
+  - { src: "../../../assets/projects/ciclo/agentic-loop.jpg", alt: "El diagrama original del bucle de agentes, tal como está en el repositorio" }
 order: 2
 ---
 
 ## El problema
 
-En la NTT DATA x UPV Agentic Engineering Hackathon el reto no era la app, sino cómo se construye. El sistema de agentes contaba el 60 % de la nota y el producto, BiciCampus, el préstamo de bicis y patinetes del campus de Vera, solo el 15 %. Teníamos tres días, cuatro personas y unos 50 $ de presupuesto por cabeza, y en mitad del segundo día llegaron dos cambios de requisitos.
+En la NTT DATA x UPV Agentic Engineering Hackathon el reto no era la app, sino cómo se construye. El sistema de agentes contaba el 60 % de la nota y el producto, una app de préstamo de bicis y patinetes para un campus, solo el 15 %. Teníamos tres días, cuatro personas y unos 50 $ de presupuesto por cabeza, y en mitad del segundo día llegaron dos cambios de requisitos.
 
 Que un agente programe rápido es fácil. Lo difícil es que construya lo que se pidió. El peor caso es que tests y código estén mal de la misma forma: todo en verde y todo mal.
 
@@ -35,7 +35,7 @@ Un comando, `/ciclo`, convierte una épica o un cambio de requisitos en historia
 
 Las personas deciden en tres puertas: aprobar las historias, aprobar la spec y fusionar la PR. Ningún agente se aprueba a sí mismo.
 
-![El bucle de /ciclo: seis agentes, tres puertas humanas y las vueltas de corrección al primer eslabón roto](../../../assets/projects/bicicampus/cover-es.jpg)
+![El bucle de /ciclo: seis agentes, tres puertas humanas y las vueltas de corrección al primer eslabón roto](../../../assets/projects/ciclo/cover-es.jpg)
 
 Cada criterio lleva su id, como `[US-21] CA3`, en la historia, el issue, la spec y el nombre del test, así que un `git grep` enseña la cadena entera. Con este ciclo entregamos 26 historias en `main`, 15 specs y más de 200 tests, y 62 informes de revisión dejan trazada cada vuelta de corrección.
 

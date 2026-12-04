@@ -1,7 +1,7 @@
 ---
-title: "BiciCampus"
+title: "Ciclo"
 tagline: "Six agents, three human gates and one command: /ciclo."
-summary: "An agent system that turns an epic into stories, specs, tests, code and a reviewed PR, with people at the critical points. Built at a hackathon to make BiciCampus."
+summary: "An agent system that turns an epic into stories, specs, tests, code and a reviewed PR, with people at the critical points. Built at a hackathon to make a bike loan app."
 role: "Agent system design, in a team of four"
 context: "NTT DATA x UPV Hackathon"
 year: 2026
@@ -15,17 +15,17 @@ status: "completed"
 featured: true
 categories: ["Agents", "TypeScript", "Hackathon"]
 date: 2026-12-03
-cover: "../../../assets/projects/bicicampus/cover-en.jpg"
+cover: "../../../assets/projects/ciclo/cover-en.jpg"
 coverAlt: "The /ciclo loop: story-creator, story-publisher, spec-creator, test-creator, code-writer and code-reviewer, with three human gates and the correction rounds"
 gallery:
-  - { src: "../../../assets/projects/bicicampus/review-en.jpg", alt: "code-reviewer's report on US-21: criterion CA3 passes without code and the story goes back to the spec" }
-  - { src: "../../../assets/projects/bicicampus/agentic-loop.jpg", alt: "The original diagram of the agent loop, as it is in the repository" }
+  - { src: "../../../assets/projects/ciclo/review-en.jpg", alt: "code-reviewer's report on US-21: criterion CA3 passes without code and the story goes back to the spec" }
+  - { src: "../../../assets/projects/ciclo/agentic-loop.jpg", alt: "The original diagram of the agent loop, as it is in the repository" }
 order: 2
 ---
 
 ## The problem
 
-At the NTT DATA x UPV Agentic Engineering Hackathon the challenge was not the app but how it gets built. The agent system was 60 % of the mark and the product, BiciCampus, a bike and scooter loan service for the Vera campus, only 15 %. We had three days, four people and about $50 of budget each, and two requirement changes arrived halfway through the second day.
+At the NTT DATA x UPV Agentic Engineering Hackathon the challenge was not the app but how it gets built. The agent system was 60 % of the mark and the product, a bike and scooter loan app for a campus, only 15 %. We had three days, four people and about $50 of budget each, and two requirement changes arrived halfway through the second day.
 
 An agent that codes fast is easy. The hard part is that it builds what was asked. The worst case is tests and code wrong in the same way: everything green and everything wrong.
 
@@ -35,7 +35,7 @@ One command, `/ciclo`, turns an epic or a requirement change into stories, issue
 
 People decide at three gates: approving the stories, approving the spec and merging the PR. No agent approves its own work.
 
-![The /ciclo loop: six agents, three human gates and the correction rounds back to the first broken link](../../../assets/projects/bicicampus/cover-en.jpg)
+![The /ciclo loop: six agents, three human gates and the correction rounds back to the first broken link](../../../assets/projects/ciclo/cover-en.jpg)
 
 Every criterion carries its id, such as `[US-21] CA3`, in the story, the issue, the spec and the test name, so one `git grep` shows the whole chain. With this loop we delivered 26 stories to `main`, 15 specs and more than 200 tests, and 62 review reports trace every correction round.
 
