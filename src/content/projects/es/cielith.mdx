@@ -1,14 +1,50 @@
 ---
 title: "CIELITH"
-summary: "Un compañero inteligente que reúne tu mundo digital, recuerda lo importante y te ayuda a organizar tu día a día desde un único lugar."
+tagline: "Un asistente de IA con límites en el código, cambios reversibles y presupuesto."
+summary: "Agente personal de IA de código abierto que se aloja en tu propio servidor. Gestiona tareas, calendario y memoria, calcula el coste antes de llamar al modelo y deja deshacer lo que cambia."
+role: "Diseño y desarrollo full stack"
+context: "Proyecto personal"
 year: 2026
+stack: ["React 19", "TypeScript", "Tailwind CSS", "Python", "FastAPI", "SQLAlchemy", "PostgreSQL", "API de Claude", "API de OpenAI", "Docker", "GitHub Actions"]
+repo: "https://github.com/Ballenarcas/CIELITH"
 accent: "#3B3F9E"
 planet: "celestial"
 accent2: "#B9A6FF"
 planetSize: "medium-large"
 planetTextures: true
-status: "private"
+status: "in-progress"
 featured: true
-date: 2026-11-12
-order: 5
+categories: ["React", "Python", "AI"]
+date: 2026-12-16
+cover: "../../../assets/projects/cielith/chat.jpg"
+coverAlt: "El asistente de CIELITH lista las tareas abiertas y crea otra, con un botón para deshacer"
+gallery:
+  - { src: "../../../assets/projects/cielith/overview.jpg", alt: "Página de inicio de CIELITH con los datos de ejemplo de la demo" }
+order: 0
 ---
+
+## El problema
+
+Un asistente que solo conversa es inofensivo. En cuanto puede crear tareas, leer tu calendario o escribir correos, sus errores tienen consecuencias. Y el texto que lee, como la invitación de otra persona, puede llevar instrucciones escondidas. Confiar en que el prompt lo evite no es una medida de seguridad.
+
+## La solución
+
+CIELITH es un asistente personal que instalas en tu propio servidor, con tus claves y tus datos. Hoy conversa, consulta y cambia tus tareas, recuerda lo que le cuentas y lee varios calendarios a la vez. Cada cambio que hace aparece en el chat como una tarjeta con su botón para deshacerlo.
+
+La meta es un agente que trabaje por su cuenta sin dejar de ser controlable. Por eso se construye en ese orden: primero los límites, después la autonomía.
+
+## Decisiones técnicas
+
+**El límite está en el código, no en el prompt.** El modelo solo puede usar unas pocas herramientas, siempre en nombre de quien escribe. No tiene acceso a ficheros, a la consola ni a una red abierta, y no puede nombrar los datos de otro usuario.
+
+**El coste se calcula antes de gastar.** Cada mensaje puede provocar hasta tres llamadas al modelo. El backend calcula el peor caso de todas ellas y rechaza el mensaje si no cabe en el presupuesto del mes.
+
+**Dos proveedores, un contrato.** Claude y OpenAI están detrás de la misma interfaz, así que el resto de la aplicación no sabe cuál responde. Un modelo solo se puede elegir si su precio y sus límites se han comprobado en la documentación oficial. Si uno falla, se avisa: nunca se cambia a otro en silencio.
+
+**Una demo sin claves.** Un comando de Docker levanta la aplicación completa con un modelo simulado y datos inventados. La integración continua arranca esa misma demo y la prueba en cada cambio.
+
+**Decisiones por escrito.** Diez registros de arquitectura explican qué se eligió y qué se descartó. Por ejemplo, por qué la cola de trabajos irá en PostgreSQL y no en Redis. Más de 500 tests cubren el backend, y las migraciones se prueban contra un PostgreSQL real.
+
+## Siguientes pasos
+
+La v0.1.0 ya está publicada. Después vienen los trabajos en segundo plano que sobreviven a una caída, y luego los niveles de riesgo, la aprobación de cada acción irreversible y un registro de auditoría que solo admite añadir. El correo llegará cuando todo eso funcione, no antes.

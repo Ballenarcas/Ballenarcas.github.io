@@ -1,14 +1,50 @@
 ---
 title: "CIELITH"
-summary: "An intelligent companion that brings your digital world together, remembers what matters and helps you organise your day from a single place."
+tagline: "An AI assistant with limits in code, reversible changes and a budget."
+summary: "An open-source personal AI agent you host yourself. It handles tasks, calendar and memory, works out the cost before calling the model and lets you undo what it changes."
+role: "Full-stack design and development"
+context: "Personal project"
 year: 2026
+stack: ["React 19", "TypeScript", "Tailwind CSS", "Python", "FastAPI", "SQLAlchemy", "PostgreSQL", "Claude API", "OpenAI API", "Docker", "GitHub Actions"]
+repo: "https://github.com/Ballenarcas/CIELITH"
 accent: "#3B3F9E"
 planet: "celestial"
 accent2: "#B9A6FF"
 planetSize: "medium-large"
 planetTextures: true
-status: "private"
+status: "in-progress"
 featured: true
-date: 2026-11-12
-order: 5
+categories: ["React", "Python", "AI"]
+date: 2026-12-16
+cover: "../../../assets/projects/cielith/chat.jpg"
+coverAlt: "The CIELITH assistant lists the open tasks and creates another, with an Undo button"
+gallery:
+  - { src: "../../../assets/projects/cielith/overview.jpg", alt: "CIELITH's home page with the demo's sample data" }
+order: 0
 ---
+
+## The problem
+
+An assistant that only talks is harmless. Once it can create tasks, read your calendar or write emails, its mistakes have consequences. And the text it reads, such as someone else's invitation, can carry hidden instructions. Trusting the prompt to prevent that is not a security measure.
+
+## The solution
+
+CIELITH is a personal assistant you install on your own server, with your keys and your data. Today it chats, looks up and changes your tasks, remembers what you tell it and reads several calendars at once. Every change it makes appears in the chat as a card with its own Undo button.
+
+The goal is an agent that works on its own and can still be controlled. That is why it is built in this order: limits first, autonomy later.
+
+## Technical decisions
+
+**The limit is in the code, not in the prompt.** The model can only use a handful of tools, always on behalf of the person writing. It has no access to files, a shell or an open network, and it cannot name another user's data.
+
+**The cost is worked out before it is spent.** Each message can lead to as many as three model calls. The backend prices the worst case of all of them and refuses the message if it does not fit in the month's budget.
+
+**Two providers, one contract.** Claude and OpenAI sit behind the same interface, so the rest of the application does not know which one answers. A model can only be chosen once its price and limits have been checked against the official documentation. If one fails, you are told: it never switches to another silently.
+
+**A demo without keys.** One Docker command starts the whole application with a simulated model and invented data. Continuous integration starts that same demo and tests it on every change.
+
+**Decisions in writing.** Ten architecture records explain what was chosen and what was ruled out. One example is why the job queue will live in PostgreSQL and not in Redis. More than 500 tests cover the backend, and the migrations are tested against a real PostgreSQL.
+
+## Next steps
+
+v0.1.0 is out. Next come background jobs that survive a crash, and then risk tiers, approval of every irreversible action and an append-only audit log. Email will arrive once all of that works, not before.
