@@ -53,7 +53,7 @@ const en = lang === 'en' ? canonical : alt;
         d.classList.add('js');
         try {
           if (new URLSearchParams(location.search).has('flat') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-          if ((n.connection && n.connection.saveData) || (n.deviceMemory || 8) <= 2) return;
+          if ((n.connection && n.connection.saveData) || (!n.brave && (n.deviceMemory || 8) <= 2)) return; // Brave's figure is made up
           // No WebGL context is created here (that alone can stall a browser); the scene checks for real.
           if (!('WebGL2RenderingContext' in window)) return;
           var slow = 0;

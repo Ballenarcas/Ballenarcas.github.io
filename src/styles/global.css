@@ -176,7 +176,9 @@ button.link { background: none; border: 0; cursor: pointer; }
 }
 
 /* 03 Skills: constellations, loose in the night sky */
-.sky { display: grid; gap: clamp(40px, 5vw, 72px) clamp(24px, 4vw, 64px); margin-top: clamp(56px, 8vw, 112px); }
+.sky { display: grid; gap: clamp(40px, 5vw, 72px) clamp(24px, 4vw, 64px); margin-top: clamp(28px, 3vw, 44px); }
+/* The menu lands with the title at the top, so the first constellations are already lit below it. */
+@media (min-width: 1000px) { .skills { scroll-margin-top: -100px; } }
 .constellation { position: relative; transition: opacity 0.6s var(--ease); }
 /* The name of a constellation, written on the sky like on an old star chart. */
 .constellation h3 { position: relative; z-index: 1; font-family: var(--display); font-weight: 300; font-size: clamp(23px, 2vw, 32px); letter-spacing: 0.01em; color: var(--ink); }

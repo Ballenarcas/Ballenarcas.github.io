@@ -110,7 +110,7 @@ With the 3D scene, the expeditions section is a pinned stage the scroll travels 
 
 - **High** (computers): full planets with 512-wide texture sets, and a 1024 or 2048 set (dense screens) for the one selected. Pixel ratio up to 2.
 - **Medium** (phones and tablets): 512-wide planet textures, pixel ratio up to 2, lighter geometry.
-- **Low** (little memory or 4 cores or fewer): as medium, pixel ratio 1, fewer stars, planets without cloud layers, and only their small texture sets.
+- **Low** (little memory or 4 cores or fewer; not in Brave, which makes those figures up): as medium, pixel ratio 1, fewer stars, planets without cloud layers, and only their small texture sets.
 - **2D**: no WebGL, very little memory or data-saver mode. A picture of the violet Moon moved with CSS.
 - **Reduced motion**: a still full violet Moon over the first screen, no eclipse and no animation; the projects are a list.
 - At the start the scene times a few frames and keeps the sharpest resolution the GPU draws with ease (`tune()` in `scene.ts`). If frames arrive late afterwards, it lowers it.

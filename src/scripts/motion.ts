@@ -35,7 +35,9 @@ function tier(): 'high' | 'medium' | 'low' | 'flat' {
   // (Remembered for three days, then 3D gets another chance.)
   try { if (Date.now() - Number(localStorage.getItem('vm-flat') || 0) < 3 * 864e5) return 'flat'; } catch {}
   const nav = navigator as Navigator & { deviceMemory?: number };
-  if ((nav.deviceMemory ?? 8) <= 4 || (navigator.hardwareConcurrency ?? 8) <= 4) return 'low';
+  // Brave makes these two numbers up, differently each session, so there only the timing of the GPU decides
+  // (tune() in scene.ts).
+  if (!('brave' in navigator) && ((nav.deviceMemory ?? 8) <= 4 || (navigator.hardwareConcurrency ?? 8) <= 4)) return 'low';
   return matchMedia('(max-width: 820px)').matches ? 'medium' : 'high';
 }
 
@@ -188,7 +190,7 @@ function constellations() {
       const box = group.getBoundingClientRect();
       group.style.setProperty('--side', ((box.left + box.width / 2 - middle.left - middle.width / 2) / (middle.width / 2)).toFixed(3));
       group.style.setProperty('--of', String(Math.max(group.querySelectorAll('.c-node').length, group.querySelectorAll('line').length)));
-      gsap.fromTo(group, { '--p': 0 }, { '--p': 1, ease: 'none', scrollTrigger: { trigger: group, start: 'center 112%', end: 'center 70%', scrub: 0.5 } });
+      gsap.fromTo(group, { '--p': 0 }, { '--p': 1, ease: 'none', scrollTrigger: { trigger: group, start: 'center 116%', end: 'center 76%', scrub: 0.5 } });
       gsap.fromTo(group, { '--out': 0 }, { '--out': 1, ease: 'none', scrollTrigger: { trigger: group, start: 'center 20%', end: 'center -14%', scrub: 0.3 } });
     });
   }

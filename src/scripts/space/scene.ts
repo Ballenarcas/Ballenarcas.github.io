@@ -795,7 +795,12 @@ export class MoonScene implements SpaceRenderer {
     // The first frames, and any gap of seconds (a hidden tab, a sleeping laptop), say nothing.
     if (f.intro < 1 || dt <= 0 || dt > 2 || document.hidden) return;
     if (dt > 0.2) {
-      if (++this.stalls >= 5) { this.giveUp(); return; }
+      if (++this.stalls >= 5) {
+        // A busy moment on a computer that draws well: first try with less resolution.
+        if (this.pixelRatio <= 1) { this.giveUp(); return; }
+        this.setRatio(1);
+        this.stalls = 0;
+      }
     } else this.stalls = 0;
     this.frames++;
     if (dt > 0.07) this.slow++;
@@ -837,7 +842,8 @@ export class MoonScene implements SpaceRenderer {
       if (ratio > this.maxRatio) continue;
       this.setRatio(ratio);
       time(); // the first one prepares the shaders
-      if (Math.min(time(), time()) < 6) break;
+      // The best of a few: the page is still busy loading, and that is not the GPU's fault.
+      if (Math.min(time(), time(), time(), time()) < 7) break;
     }
     this.maxRatio = this.pixelRatio;
   }
