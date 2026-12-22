@@ -403,9 +403,9 @@ html:not(.js) .exp-shot video { display: none; }
 .mail::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--line-strong); transform-origin: left; transition: transform 0.6s var(--ease), background-color 0.3s; }
 .mail:hover::after { background: var(--soft); transform: scaleX(1.03); }
 .contact-links { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 4px 34px; }
-.contact::after { content: ''; position: absolute; inset: auto 0 0 0; height: 150px; background: linear-gradient(to top, rgba(8, 7, 17, 0.92), rgba(8, 7, 17, 0)); pointer-events: none; }
+.contact::after { content: ''; position: absolute; inset: auto 0 0 0; height: 200px; background: linear-gradient(to top, rgba(8, 7, 17, 0.92), rgba(8, 7, 17, 0)); pointer-events: none; }
 .contact-foot { position: relative; z-index: 1; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 32px; text-align: center; }
-.contact-foot p { color: var(--dim); max-width: 78ch; font-family: var(--text); font-size: 13px; letter-spacing: 0; text-transform: none; }
+.contact-foot p { color: var(--ink); text-shadow: 0 0 10px var(--bg), 0 0 3px var(--bg); max-width: 78ch; font-family: var(--text); font-size: 13px; letter-spacing: 0; text-transform: none; }
 .contact-foot a { color: var(--ink); padding: 12px 0; display: inline-block; }
 
 /* ---------- Project page ---------- */

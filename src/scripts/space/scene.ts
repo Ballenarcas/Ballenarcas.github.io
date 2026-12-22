@@ -26,7 +26,7 @@ import {
   Vector2,
   Vector3,
   WebGLRenderer,
-  type Texture,
+  Texture,
 } from 'three';
 import gsap from 'gsap';
 import type { Frame, SpaceRenderer } from './controller';
@@ -80,20 +80,26 @@ void main() {
   vec3 V = normalize(-vView);
   vec3 surface = texture2D(uMap, vUv).rgb;
 
-  // The sun of the eclipse, with a wide soft edge to its shadow; a full Moon is evenly lit.
+  // The sun of the eclipse; a full Moon is evenly lit. Along the edge of the shadow the high, bright
+  // ground catches the light before the low ground does, so the edge breaks up over the craters.
   float facing = dot(pW, uLight);
-  float day = smoothstep(-0.1, 0.3, facing);
+  float height = dot(surface, vec3(0.3, 0.5, 0.2)) - 0.22;
+  float day = smoothstep(-0.05, 0.3, facing + 0.3 * height * (1.0 - smoothstep(0.1, 0.5, abs(facing))));
   float key = 0.8 + 0.3 * dot(pW, normalize(vec3(-0.62, 0.5, 0.6)));
-  vec3 col = surface * key * day * uExposure * 1.25;
+  // Light that only grazes the ground is a deeper, warmer violet.
+  vec3 graze = mix(vec3(1.0, 0.52, 1.12), vec3(1.0), smoothstep(0.1, 0.85, day));
+  vec3 col = surface * graze * key * day * uExposure * 1.25;
 
-  // Inside the shadow the Moon is still there, in deep violet.
-  float wrap = smoothstep(-0.75, 0.2, facing);
-  col += surface * vec3(0.72, 0.5, 1.0) * uAmbient * (1.0 - day) * (0.35 + 1.1 * wrap * wrap);
+  // Inside the shadow the Moon is still there, in deep violet, lost towards the side away from the sun.
+  float wrap = smoothstep(-0.8, 0.2, facing);
+  col += surface * vec3(0.5, 0.24, 1.0) * uAmbient * (1.0 - day) * (0.4 + 1.3 * wrap * wrap);
 
   // Rim light, strongest towards the sun.
   float fres = pow(1.0 - clamp(dot(pW, V), 0.0, 1.0), 3.5);
   vec2 limb = normalize(pW.xy + 1e-5);
-  float side = length(uLight.xy) > 0.05 ? clamp(dot(limb, normalize(uLight.xy)), 0.0, 1.0) : 0.5;
+  // With the sun right behind, the light comes round the whole edge.
+  float aside = length(uLight.xy);
+  float side = mix(0.62, clamp(dot(limb, uLight.xy / max(aside, 1e-4)), 0.0, 1.0), smoothstep(0.08, 0.5, aside));
   vec3 rimCol = mix(lin(vec3(0.643, 0.416, 0.839)), lin(vec3(0.812, 0.682, 0.941)), 0.4 + 0.3 * side);
   col += rimCol * fres * (uRim * (0.04 + 0.96 * side * side * side) + 0.07 * uExposure);
 
@@ -143,7 +149,8 @@ const AURA_SPAN = 2.2;
 
 // The aura: a soft violet glow on one plane that faces the camera, behind the disc. Only simple
 // curves, no noise loops: this plane can cover much of the screen, so every pixel must be cheap.
-// With the eclipse the glow grows and leans towards the hidden sun.
+// During the eclipse it leans towards the sun; once the sun is behind, it opens into a corona all round:
+// fine rays of uneven length, longer to both sides, and a rose thread on the limb.
 const GLOW_FRAG = /* glsl */ `
 uniform float uStrength;
 uniform float uEclipse;
@@ -161,20 +168,29 @@ void main() {
   vec2 dir = q / d;
   float x = d - 1.0;
   float e = uEclipse;
-  float toward = length(uSun) > 0.05 ? max(dot(dir, normalize(uSun)), 0.0) : 0.5;
-  float lean = mix(1.0, 0.25 + 1.6 * pow(toward, 1.5), 0.85 * e);
+  float aside = length(uSun);
+  float toward = max(dot(dir, uSun / max(aside, 1e-4)), 0.0);
+  float lean = mix(1.0, 0.25 + 1.6 * pow(toward, 1.5), 0.85 * e * smoothstep(0.08, 0.5, aside));
+  float total = smoothstep(0.75, 1.0, e);
   float edge = smoothstep(SPAN, SPAN * 0.6, d);
   float breathe = 0.93 + 0.07 * sin(uTime * 0.25);
   float ang = atan(dir.y, dir.x);
-  // A few broad streamers: sums of sines round the disc, drifting slowly.
-  float rays = 0.6 + 0.25 * sin(ang * 5.0 + uTime * 0.03) + 0.15 * sin(ang * 11.0 - uTime * 0.02);
-  float core = exp(-x / 0.06);
-  float wide = exp(-x / mix(0.3, 0.55, e));
-  float streams = exp(-x / mix(0.2, 0.5, e)) * rays * (0.1 + 0.8 * e * e);
+  // The rays: sums of sines round the disc, drifting slowly and bending a little as they go out.
+  float a = ang + 0.1 * x * sin(ang * 3.0 + 0.7);
+  float broad = 0.5 + 0.28 * sin(a * 5.0 + 1.1 + uTime * 0.03) + 0.22 * sin(a * 9.0 - uTime * 0.02);
+  float fine = 0.5 + 0.2 * sin(a * 23.0 + 2.0 * sin(a * 4.0) + uTime * 0.04) + 0.17 * sin(a * 41.0 + 3.0 * sin(a * 6.0)) + 0.13 * sin(a * 73.0 - uTime * 0.05);
+  float across = cos(ang + 0.35);
+  float reach = mix(0.2, 0.1 + (0.62 * broad * broad + 0.12 * fine) * (0.4 + 0.95 * across * across), e);
+  float core = exp(-x / 0.05);
+  float wide = exp(-x / mix(0.3, 0.42, e));
+  float streams = exp(-x / reach) * (0.4 + 0.35 * broad + 0.75 * fine * fine) * (0.1 + 1.1 * e * e);
   vec3 VIOLET = lin(vec3(0.5, 0.27, 0.84));
   vec3 LAV = lin(vec3(0.8, 0.66, 1.0));
-  vec3 sum = VIOLET * wide * (0.2 + 0.32 * e) * breathe + LAV * core * (0.5 + 0.5 * e) * breathe + mix(VIOLET, LAV, 0.5) * streams;
+  vec3 sum = VIOLET * wide * (0.2 + 0.2 * e) * breathe + LAV * core * (0.5 + 0.7 * e) * breathe + mix(LAV, VIOLET, smoothstep(0.0, 0.5, x)) * streams;
+  sum += vec3(1.0, 0.16, 0.5) * exp(-x / 0.014) * total * (0.25 + 1.3 * broad * broad * broad);
   sum *= lean * edge * uStrength * (1.0 - 0.55 * uNear);
+  // Bright light rolls off instead of ending in a flat patch.
+  sum = 1.0 - exp(-1.15 * sum);
   float I = max(max(sum.r, sum.g), sum.b);
   if (I < 1e-4) discard;
   gl_FragColor = vec4(sum / I, I);
@@ -272,6 +288,7 @@ export class MoonScene implements SpaceRenderer {
   private rotation = new Matrix4();
   private euler = new Euler();
   private light = new Vector3();
+  private sunAside = new Vector3();
   private map: Texture | null = null;
   private pixelRatio: number;
   private maxRatio: number;
@@ -284,11 +301,11 @@ export class MoonScene implements SpaceRenderer {
   onTooSlow: (() => void) | null = null;
 
   constructor(private canvas: HTMLCanvasElement, private quality: Quality, strict = true) {
-    // No multisampling, the default GPU (asking for the fast one can wake a second GPU and stall the
+    // The default GPU (asking for the fast one can wake a second GPU and stall the
     // whole browser while it switches), and no 3D at all on a software renderer.
-    this.renderer = new WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'default', failIfMajorPerformanceCaveat: strict });
-    // Start low; the frame watch raises the resolution while the device keeps up.
-    this.maxRatio = Math.min(devicePixelRatio || 1, quality === 'high' ? 1.5 : quality === 'medium' ? 1.25 : 1);
+    this.renderer = new WebGLRenderer({ canvas, antialias: quality !== 'low', alpha: true, powerPreference: 'default', failIfMajorPerformanceCaveat: strict });
+    // Start low; once the Moon's map is in, tune() picks the sharpest resolution this GPU draws with ease.
+    this.maxRatio = Math.min(devicePixelRatio || 1, quality === 'low' ? 1 : 2);
     this.pixelRatio = Math.min(this.maxRatio, quality === 'low' ? 0.75 : 1);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setClearColor(0x000000, 0);
@@ -328,11 +345,13 @@ export class MoonScene implements SpaceRenderer {
     canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
 
     // One baked map (the palette and the relief are in it). A small one first, for everyone; the
-    // fastest tier gets the 1K map later, when the browser is idle.
+    // sharp one comes later, when the browser is idle.
     this.ready = this.loadMap('/textures/moon-violet-512.webp').then(() => {
       this.moon.visible = true;
-      if (quality === 'high') {
-        const later = () => void this.loadMap('/textures/moon-violet-1k.webp').catch(() => undefined);
+      this.tune();
+      if (quality !== 'low') {
+        const sharp = quality === 'high' && this.maxRatio > 1.25 && this.renderer.capabilities.maxTextureSize >= 4096 ? '4k' : '2k';
+        const later = () => void this.loadMap(`/textures/moon-violet-${sharp}.webp`, true).catch(() => undefined);
         if ('requestIdleCallback' in window) requestIdleCallback(later, { timeout: 8000 }); else setTimeout(later, 4000);
       }
     });
@@ -341,14 +360,22 @@ export class MoonScene implements SpaceRenderer {
   /** Width of the Moon map in use: a map only ever replaces a smaller one, whatever order they arrive in. */
   private mapWidth = 0;
 
-  private async loadMap(url: string) {
-    const texture = await new TextureLoader().loadAsync(url);
+  /** `large`: decoded off the main thread, so a big map never stops the page. */
+  private async loadMap(url: string, large = false) {
+    let texture: Texture;
+    if (large) {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(String(res.status));
+      texture = new Texture(await createImageBitmap(await res.blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
+      texture.flipY = false;
+      texture.needsUpdate = true;
+    } else texture = await new TextureLoader().loadAsync(url);
     const width = (texture.image as { width: number }).width;
     if (width <= this.mapWidth) { texture.dispose(); return; }
     this.mapWidth = width;
     texture.colorSpace = SRGBColorSpace;
     texture.wrapS = RepeatWrapping;
-    texture.anisotropy = Math.min(2, this.renderer.capabilities.getMaxAnisotropy());
+    texture.anisotropy = Math.min(large ? 8 : 2, this.renderer.capabilities.getMaxAnisotropy());
     texture.minFilter = LinearMipmapLinearFilter;
     texture.magFilter = LinearFilter;
     texture.generateMipmaps = true;
@@ -503,11 +530,12 @@ export class MoonScene implements SpaceRenderer {
     g.uTime.value = f.time;
     g.uNear.value = zoom;
 
-    this.planets.light(this.camera, this.light);
+    // The planets stand beside the Moon, not in front of the sun: for them it never hides further than 150°.
+    const edge = Math.hypot(this.light.x, this.light.y);
+    this.planets.light(this.camera, this.sunAside.set(this.light.x, this.light.y, Math.max(this.light.z, -1.732 * edge)).normalize());
 
     // The sun as a spark on the edge of the Moon: the flash of the opening, the dawn on the far side and the
     // last light of the total eclipse.
-    const edge = Math.hypot(this.light.x, this.light.y);
     const dawn = this.light.z < 0 ? far * far * smoothstep(Math.min(1, Math.max(0, (edge - 0.1) / 0.3))) : 0;
     const spark = Math.max(f.flash, 0.5 * dawn, 0.34 * f.row * f.row);
     this.flare.visible = spark > 0.002;
@@ -791,6 +819,27 @@ export class MoonScene implements SpaceRenderer {
     const give = this.onTooSlow;
     this.onTooSlow = null;
     give?.();
+  }
+
+  /** Time a few real frames, GPU included, and keep the sharpest resolution that leaves most of the
+   *  frame free (the planets cost more than the Moon alone). It is also the most watch() goes back to. */
+  private tune() {
+    if (this.quality === 'low' || !this.canvas.clientWidth) return;
+    const gl = this.renderer.getContext();
+    const pixel = new Uint8Array(4);
+    const time = () => {
+      const from = performance.now();
+      this.renderer.render(this.scene, this.camera);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); // waits for the GPU
+      return performance.now() - from;
+    };
+    for (const ratio of [this.maxRatio, 1.5, 1.25, 1]) {
+      if (ratio > this.maxRatio) continue;
+      this.setRatio(ratio);
+      time(); // the first one prepares the shaders
+      if (Math.min(time(), time()) < 6) break;
+    }
+    this.maxRatio = this.pixelRatio;
   }
 
   private setRatio(ratio: number) {

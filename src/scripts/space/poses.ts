@@ -85,10 +85,14 @@ export function eclipseFor(progress: number): number {
 }
 
 /** Direction towards the sun, in view space (+z is the viewer), for an eclipse value.
- *  The sun swings along one fixed path from in front of the Moon to almost behind it,
- *  so the shadow always enters from the same side and a thin rim stays lit at the end. */
+ *  The sun swings along one path from in front of the Moon to behind it, so the shadow always enters
+ *  from the same side. Over the last stretch it hides for good and climbs to the upper left, where its
+ *  last spark is clear of the words and the planets. Past 1 (the opening) it is right behind. */
 export function sunFor(eclipse: number): [number, number, number] {
-  const theta = eclipse * (150 * Math.PI) / 180;
+  const k = Math.min(1, Math.max(0, (eclipse - 0.84) / 0.16));
+  const last = k * k * (3 - 2 * k);
+  const degrees = eclipse <= 1 ? 150 * eclipse + 24 * last : Math.min(180, 174 + 30 * (eclipse - 1));
+  const theta = (degrees * Math.PI) / 180;
   const s = Math.sin(theta);
-  return [-s * 0.93, s * 0.37, Math.cos(theta)];
+  return [-s * mix(0.93, 0.64, last), s * mix(0.37, 0.77, last), Math.cos(theta)];
 }

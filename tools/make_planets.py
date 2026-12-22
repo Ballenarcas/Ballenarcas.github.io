@@ -1,7 +1,7 @@
 """Draws the project planets and writes the files the site loads. Needs only numpy and Pillow.
 
 Each planet is a function of the point on the sphere (3D noise), so its maps have no seam and no
-stretched poles. Output, in public/textures/planets/, for each size (256, 512 and 1024 wide):
+stretched poles. Output, in public/textures/planets/, for each size (256, 512, 1024 and 2048 wide):
   <slug>_albedo_<w>.webp  RGB colour (sRGB), A cloud cover
   <slug>_normal_<w>.webp  RGB tangent normal (x east, y south), A roughness
   <slug>_data_<w>.webp    RGB light the surface gives off (half, gamma 2.2), A gloss
@@ -351,7 +351,7 @@ def still(slug, spec, col, nrm, light, gloss, clouds, px=460, spread=2.3):
 
 def make(slug, draft):
     spec = PLANETS[slug]
-    p, sin_t = sphere(512 if draft else 1024)
+    p, sin_t = sphere(512 if draft else 2048)
     col, h, light, rough, gloss, clouds = spec['draw'](p)
     col = np.clip(col, 0, 1).astype(np.float32)
     rough, gloss = full(rough, h), full(gloss, h)
@@ -366,7 +366,7 @@ def make(slug, draft):
         'data': (image(light, gloss), 86),
     }
     for name, (im, q) in maps.items():
-        for w in (256, 512, 1024):
+        for w in (256, 512, 1024, 2048):
             # Channel by channel: resized together, Pillow would darken the colour where alpha is low.
             small = Image.merge(im.mode, [c.resize((w, w // 2), Image.LANCZOS) for c in im.split()])
             small.save(OUT / f'{slug}_{name}_{w}.webp', quality=q, alpha_quality=88, method=6, exact=True)
@@ -377,6 +377,6 @@ if __name__ == '__main__':
     args = sys.argv[1:]
     draft = '--draft' in args
     slugs = [a for a in args if not a.startswith('--')] or list(PLANETS)
-    with ProcessPoolExecutor(4) as pool:
+    with ProcessPoolExecutor(2) as pool:
         for done in pool.map(make, slugs, [draft] * len(slugs)):
             print(done, 'done')

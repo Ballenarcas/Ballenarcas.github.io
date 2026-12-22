@@ -40,7 +40,7 @@ Projects are data. Nothing about a project is written in a component.
    | `repo`, `demo` | Links. Leave `demo` out when there is none |
    | `draft` | `true` hides the project from the published site |
    | `planet`, `accent2`, `planetSize` | Optional. The planet's designed look in the 3D orbit (`tech`, `organic`, `network`, `celestial`, `loop`), its second colour and its size. Without `planet`, a surface is picked automatically |
-   | `planetTextures` | `true` when the project has a drawn planet: a function for its slug in `tools/make_planets.py`. Run `python tools/make_planets.py <slug>` (needs numpy and Pillow; `--draft` for a quick look) to write `public/textures/planets/<slug>_{albedo,normal,data}_{256,512,1024}.webp` and `<slug>_still.webp`, the picture used outside the 3D scene. Without them the planet is a plain sphere in the project's colours |
+   | `planetTextures` | `true` when the project has a drawn planet: a function for its slug in `tools/make_planets.py`. Run `python tools/make_planets.py <slug>` (needs numpy and Pillow; `--draft` for a quick look) to write `public/textures/planets/<slug>_{albedo,normal,data}_{256,512,1024,2048}.webp` and `<slug>_still.webp`, the picture used outside the 3D scene. Without them the planet is a plain sphere in the project's colours |
    | `status: "private"` | The project shows only its name and summary: no page, no links, no stack. `repo`, `cover` and `tagline` can then be left out |
 
 4. **Push to `main`.** The project appears among the expeditions, gets its own page in both languages and joins the "next expedition" chain.
@@ -69,12 +69,12 @@ To change or remove a project, edit or delete its two files.
 
 ## The eclipse
 
-One value, `eclipse`, goes from 0 (full violet Moon) to 1 (total eclipse) with the scroll of the whole page (`eclipseFor` in `poses.ts`). The controller eases it together with the Moon's position, and the scene derives everything from it: the direction of the sun (`sunFor`), the earthshine on the night side, the violet rim and the corona. Poses only place the Moon; nothing else changes the light.
+One value, `eclipse`, goes from 0 (full violet Moon) to 1 (total eclipse) with the scroll of the whole page (`eclipseFor` in `poses.ts`). The controller eases it together with the Moon's position, and the scene derives everything from it: the direction of the sun (`sunFor`), the earthshine on the night side, the violet rim and the corona. Over the last stretch the sun goes right behind the Moon and climbs to the upper left, where its last spark shows. Poses only place the Moon; nothing else changes the light.
 
 ## The Moon
 
-- **Surface**, in three scales: basins, maria and rays come from the Clementine photograph; craters, rims and ridges from NASA's measured relief (LOLA), whose slopes tilt the light and whose curvature finds rims and floors; craters too small for the map are procedural and only appear once they are a few pixels wide. The photograph's brightness runs through the violet palette (deep purple maria, violet and lavender highlands, lilac rays). The sunlight follows lunar reflectance, so the full Moon is evenly bright and the shadow only grows.
-- **Aura**, one shader on one plane behind the Moon, with five layers that each move at their own pace: a breathing halo on the limb, corona-like streamers, short aurora curtains, a small cloud of violet gas and a few faint motes. It grows with the eclipse and leans towards the hidden sun; it steps back when the Moon is close. The rim light on the Moon follows the same pattern as the streamers.
+- **Surface**, in three scales: basins, maria and rays come from the Clementine photograph; craters, rims and ridges from NASA's measured relief (LOLA), whose slopes tilt the light and whose curvature finds rims and floors; craters too small for the map are procedural and only appear once they are a few pixels wide. The photograph's brightness runs through the violet palette (deep purple maria, violet and lavender highlands, lilac rays). The full Moon is evenly bright and the shadow only grows; along its edge the high ground catches the light first and the colour deepens.
+- **Aura**, one shader on one plane behind the Moon, made of simple curves: a breathing halo on the limb, fine rays of uneven length and a rose thread at totality. It leans towards the sun during the eclipse and opens all round once the sun is behind; it steps back when the Moon is close.
 - On slow devices the fine grit, the smallest craters, the motes and the finer threads go first.
 
 ## The three big moments
@@ -108,19 +108,19 @@ With the 3D scene, the expeditions section is a pinned stage the scroll travels 
 
 ## How the scene adapts
 
-- **High** (computers): full planets with 512-wide texture sets.
-- **Medium** (phones and tablets): 256-wide planet textures, pixel ratio up to 1.5, lighter geometry.
+- **High** (computers): full planets with 512-wide texture sets, and a 1024 or 2048 set (dense screens) for the one selected. Pixel ratio up to 2.
+- **Medium** (phones and tablets): 512-wide planet textures, pixel ratio up to 2, lighter geometry.
 - **Low** (little memory or 4 cores or fewer): as medium, pixel ratio 1, fewer stars, planets without cloud layers, and only their small texture sets.
 - **2D**: no WebGL, very little memory or data-saver mode. A picture of the violet Moon moved with CSS.
 - **Reduced motion**: a still full violet Moon over the first screen, no eclipse and no animation; the projects are a list.
-- If frames arrive late, the scene lowers its own quality.
+- At the start the scene times a few frames and keeps the sharpest resolution the GPU draws with ease (`tune()` in `scene.ts`). If frames arrive late afterwards, it lowers it.
 
 Add `?high`, `?medium`, `?low` or `?flat` to the address to force one of them while testing.
 
 ### Loading order
 
 1. The page, its text and its links: they never wait for WebGL.
-2. The 3D Moon, with a light 1K map (110 KB) and its 1K relief (355 KB), on every device.
+2. The 3D Moon, with a light 512 map (50 KB) on every device; when the browser is idle, the 4K map on computers with a dense screen or the 2K one on the rest (not on Low).
 3. The planets' textures, only when the projects section is about a screen and a half away (or behind the loading screen): one light set per planet (512 wide on computers, 256 on phones), most important first, two at a time, decoded off the main thread.
 
 Nothing blocks the page: there is no loading screen. The head script asks for the 3D scene's code and the Moon's first map at once (the chunk name is written in at build time by the `preload-scene` integration in `astro.config.mjs`), the Moon fades in when ready, and at the first idle moment the planets are prepared in the background: textures, shaders and one draw into a single pixel. Fetches are cancelled when leaving the page.
@@ -131,8 +131,8 @@ Nothing blocks the page: there is no loading screen. The head script asks for th
 
 ## Credits
 
-- Moon relief: the LOLA laser altimeter of NASA's Lunar Reconnaissance Orbiter (`ldem_16`, NASA/GSFC, public domain), resampled to 1024×512 (`assets-src/moon/moon-relief-1k.webp`, 8 bits, tanh of the local height). `tools/bake_moon.py` bakes the photo, the violet palette and this relief into the one map the page loads (`public/textures/moon-violet-512.webp`, 1K on fast devices), so the GPU does almost no work per pixel.
-- Moon map: Clementine mission data (USGS), version processed by Jens Meyer and Steve Albers, free for personal non-commercial use. The violet colour is applied in the shader, not baked into the map. To replace it, put another equirectangular map in `public/textures/moon-2k.webp` and `moon-4k.webp` (NASA's CGI Moon Kit is in the public domain).
+- Moon relief: the LOLA laser altimeter of NASA's Lunar Reconnaissance Orbiter (`ldem_16`, NASA/GSFC, public domain), resampled to 2048×1024 (`assets-src/moon/moon-relief-2k.webp`, 8 bits, tanh of the local height). `tools/bake_moon.py` bakes the photo, the violet palette and this relief into the one map the page loads (`public/textures/moon-violet-*.webp`), so the GPU does almost no work per pixel.
+- Moon map: Clementine mission data (USGS), version processed by Jens Meyer and Steve Albers, free for personal non-commercial use. The violet colour is applied in the shader, not baked into the map. To replace it, put another equirectangular map in `assets-src/moon/moon-4k.webp` and run the script (NASA's CGI Moon Kit is in the public domain).
 - Technology icons: [Simple Icons](https://simpleicons.org).
 - The films of Boost and Votify were recorded with sample data.
 

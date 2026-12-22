@@ -659,15 +659,15 @@ export class PlanetSystem {
   // ---- Texture sets: streamed by priority ----
   // 1. Nothing is fetched until the projects section is near (prefetch).
   // 2. Then each planet's small set (512 wide), most important planet first, two at a time.
-  // 3. A planet the visitor selects gets its large set (1024), ahead of everything else.
+  // 3. A planet the visitor selects gets its large set (1024, or 2048 on a dense screen), ahead of everything else.
   // Every fetch can be cancelled (leaving the page); results for a removed planet are thrown away.
   // Decoding happens off the main thread; textures go to the GPU one per frame.
 
   /** Width of the set used in the general view, and the one for a selected planet. */
   // The baked sets are light (all four planets: ~140 KB at 256, ~410 KB at 512), so phones get 512
-  // too; a planet seen close up on a computer gets its 1024 set.
+  // too; a planet seen close up on a computer gets its large set.
   private get small() { return this.quality === 'low' ? 256 : 512; }
-  private get large() { return this.quality === 'high' ? 1024 : this.small; }
+  private get large() { return this.quality !== 'high' ? this.small : devicePixelRatio > 1.25 ? 2048 : 1024; }
   private wanted: { body: Body; width: number }[] = [];
   /** While the loading screen shows, every decoded texture goes to the GPU at once. */
   bulk = false;
