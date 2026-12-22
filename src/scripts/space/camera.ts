@@ -124,6 +124,12 @@ export class Director {
     this.duration = duration;
   }
 
+  /** Take the exploration's camera at once, with no move: only while something else covers the screen. */
+  cut() {
+    this.source = { kind: 'explore' };
+    this.t = 1;
+  }
+
   get settled() { return this.t >= 1; }
   /** How far the current change of source has gone, 0..1 (1 when nothing is changing). */
   get progress() { return this.t; }

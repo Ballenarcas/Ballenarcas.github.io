@@ -3,22 +3,26 @@
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
+import { navigate } from 'astro:transitions/client';
 import { SpaceController } from './space/controller';
 import { FlatRenderer } from './space/flat';
 import type { MoonScene } from './space/scene';
-import { orbitUi } from './orbit-ui';
+import { orbitUi, planetOf } from './orbit-ui';
 import { meteorTriggers } from './meteors';
 import { comet } from './comet';
 
 gsap.registerPlugin(ScrollTrigger);
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const root = document.documentElement.classList;
 let cleanups: Array<() => void> = [];
 let controller: SpaceController | null = null;
 /** The 3D scene, once it is running. */
 let scene: Promise<MoonScene | null> = Promise.resolve(null);
 /** The projects are an orbit (3D) on this device. Decided before the first paint, in the page head. */
 let orbit = false;
+/** On the way down to a planet: the next page starts under its clouds. */
+let falling = false;
 
 /** Which version of the scene this device gets. `?flat`, `?low`, `?medium` and `?high` force one.
  *  The head script has already checked WebGL 2, data saving and memory: `orbit-on` means 3D is possible.
@@ -35,22 +39,35 @@ function tier(): 'high' | 'medium' | 'low' | 'flat' {
   return matchMedia('(max-width: 820px)').matches ? 'medium' : 'high';
 }
 
+/** The opening eclipse of the first visit. The head script leaves the page dark and waits for the scene; it
+ *  gives up by itself if the scene takes too long. Any gesture skips it. */
+const opening = () => root.contains('opening');
+const lift = () => root.remove('opening');
+function openingSkips() {
+  if (!opening()) return;
+  try { localStorage.setItem('vm-opening', '1'); } catch {}
+  const over = new AbortController();
+  const skip = () => { over.abort(); lift(); controller?.skip(); };
+  for (const type of ['pointerdown', 'keydown', 'wheel', 'touchmove']) addEventListener(type, skip, { passive: true, signal: over.signal });
+}
+
 /** Start the space scene once; it then lives across page changes. */
 function space() {
-  const root = document.getElementById('space');
-  if (!root) return;
-  if (controller) { controller.bind(); return; }
+  const sky = document.getElementById('space');
+  if (!sky) return;
+  if (controller) { controller.bind(falling); return; }
   // Reduced motion: a still Moon placed by CSS, nothing follows the scroll.
-  if (reduced()) { root.classList.add('is-static'); document.documentElement.classList.remove('orbit-on'); return; }
+  if (reduced()) { sky.classList.add('is-static'); root.remove('orbit-on'); return; }
 
-  const canvas = root.querySelector('canvas')!;
-  const picture = root.querySelector<HTMLElement>('.moon2d')!;
+  const canvas = sky.querySelector('canvas')!;
+  const picture = sky.querySelector<HTMLElement>('.moon2d')!;
   controller = new SpaceController({ animate: true });
   const flat = () => {
     // No 3D: the projects fall back to the list, and the page is measured again.
     orbit = false;
-    document.documentElement.classList.remove('orbit-on');
-    root.classList.add('is-flat');
+    root.remove('orbit-on');
+    sky.classList.add('is-flat');
+    lift();
     controller!.attach(new FlatRenderer(picture));
     controller!.bind();
     ScrollTrigger.refresh();
@@ -67,12 +84,14 @@ function space() {
         const s = new MoonScene(canvas, level, !forced);
         await s.ready;
         controller!.attach(s);
-        root.classList.add('is-live');
+        clearTimeout((window as unknown as { __opening?: number }).__opening);
+        if (opening()) controller!.open(lift);
+        sky.classList.add('is-live');
         // Nothing else is prepared up front: the planets wait until their section comes near.
         // If even the lowest resolution is too slow, the page goes 2D now and on later visits.
         s.onTooSlow = () => {
           try { localStorage.setItem('vm-flat', String(Date.now())); } catch {}
-          root.classList.remove('is-live');
+          sky.classList.remove('is-live');
           scene = Promise.resolve(null);
           flat();
           setTimeout(() => s.dispose(), 0);
@@ -96,14 +115,14 @@ function reveals() {
   cleanups.push(() => io.disconnect());
 }
 
-/** The rail of scenes at the side: marks the scene on screen. */
+/** The rail of scenes at the side and the menu: mark the scene on screen. */
 function rail() {
-  const links = [...document.querySelectorAll<HTMLAnchorElement>('[data-rail] a')];
-  if (!links.length) return;
+  if (!document.querySelector('[data-rail]')) return;
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('[data-rail] a, .nav-links a[href^="#"]')];
   const io = new IntersectionObserver((entries) => {
     for (const e of entries) {
       if (!e.isIntersecting) continue;
-      links.forEach((a) => a.toggleAttribute('aria-current', a.hash === `#${e.target.id}`));
+      links.forEach((a) => (a.hash === `#${e.target.id}` ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
     }
   }, { rootMargin: '-50% 0px -50% 0px' });
   document.querySelectorAll('section[id], footer[id]').forEach((el) => io.observe(el));
@@ -119,7 +138,8 @@ function depth() {
       yPercent: -28, opacity: 0, ease: 'none',
       scrollTrigger: { trigger: hero, start: 'top top', end: 'bottom 35%', scrub: true },
     });
-    gsap.to(hero.querySelector('.scroll-cue'), {
+    // From 1, said outright: at this point its entrance still holds it at 0.
+    gsap.fromTo(hero.querySelector('.scroll-cue'), { opacity: 1 }, {
       opacity: 0, ease: 'none',
       scrollTrigger: { trigger: hero, start: 'top top', end: '18% top', scrub: true },
     });
@@ -206,14 +226,52 @@ function clips() {
 
 /** The orbit of the projects: labels, selection and panel, once the 3D scene is running. */
 function orbitPage() {
+  // A project page stands on its planet.
+  const head = document.querySelector<HTMLElement>('.phead[data-planet]');
+  const fell = falling;
+  void scene.then((s) => {
+    s?.land(head && planetOf(head, Number(head.dataset.rank)), fell);
+    falling = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => root.remove('falling')));
+  });
   if (!orbit || !document.querySelector('[data-orbit-stage]')) {
     void scene.then((s) => s?.focus(null));
     return;
   }
   let stop: (() => void) | null = null;
   let gone = false;
-  void scene.then((s) => { if (s && !gone && orbit) stop = orbitUi(s); });
+  void scene.then((s) => {
+    if (!s || gone || !orbit) return;
+    stop = orbitUi(s, {
+      go,
+      // The page fades, the camera falls, the planet's air closes in; only then does the page change.
+      land: async (href) => {
+        if (falling) return;
+        falling = true;
+        root.add('falling');
+        document.getElementById('veil')!.style.setProperty('--accent', document.querySelector<HTMLElement>('[data-card]:not([hidden])')?.style.getPropertyValue('--accent') ?? '');
+        lenis?.stop();
+        void fetch(href).catch(() => {}); // so the page is at hand on arrival
+        // The clock is for a scene that stops on the way: a hidden tab, a lost context.
+        await Promise.race([s.fall(), new Promise((r) => setTimeout(r, 2600))]);
+        if (!gone) void navigate(href);
+      },
+    });
+  });
   cleanups.push(() => { gone = true; stop?.(); });
+}
+
+/** "Copy email": for visitors with no mail program behind mailto links. */
+function copyButtons() {
+  document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((b) => {
+    const label = b.querySelector('span')!;
+    const before = label.textContent;
+    b.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(b.dataset.copy!); } catch { return; }
+      label.textContent = b.dataset.done!;
+      setTimeout(() => { label.textContent = before; }, 2200);
+    });
+  });
 }
 
 function menu() {
@@ -234,23 +292,27 @@ function anchors() {
     if (!a || a.target) return;
     const url = new URL(a.href, location.href);
     if (!url.hash || url.origin !== location.origin || url.pathname !== location.pathname) return;
-    const id = decodeURIComponent(url.hash.slice(1));
-    const to = id === 'top' ? document.body : document.getElementById(id);
-    if (!to) return;
+    if (!go(decodeURIComponent(url.hash.slice(1)))) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    history.pushState(history.state, '', url.hash);
     // The listeners on the link itself do not run: close the mobile menu here.
     document.querySelectorAll<HTMLDetailsElement>('[data-menu][open]').forEach((m) => { m.open = false; });
-    if (lenis) lenis.scrollTo(id === 'top' ? 0 : to, { duration: 1.4 });
-    else if (id === 'top') window.scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' });
-    else to.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth' });
-    // Keyboard users carry on from where they land.
-    if (id !== 'top' && to instanceof HTMLElement) {
-      if (!to.hasAttribute('tabindex')) to.setAttribute('tabindex', '-1');
-      to.focus({ preventScroll: true });
-    }
   }, true);
+}
+/** Travel to a place of this page. False if it is not here. */
+function go(id: string) {
+  const to = id === 'top' ? document.body : document.getElementById(id);
+  if (!to) return false;
+  history.pushState(history.state, '', `#${id}`);
+  if (lenis) lenis.scrollTo(id === 'top' ? 0 : to, { duration: 1.4 });
+  else if (id === 'top') window.scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' });
+  else to.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth' });
+  // Keyboard users carry on from where they land.
+  if (id !== 'top') {
+    if (!to.hasAttribute('tabindex')) to.setAttribute('tabindex', '-1');
+    to.focus({ preventScroll: true });
+  }
+  return true;
 }
 anchors();
 meteorTriggers();
@@ -267,7 +329,8 @@ function smooth() {
 }
 
 function init() {
-  document.documentElement.classList.add('ready');
+  root.add('ready');
+  openingSkips();
   space();
   reveals();
   rail();
@@ -278,6 +341,7 @@ function init() {
   clips();
   orbitPage();
   menu();
+  copyButtons();
   cleanups.push(comet());
   ScrollTrigger.refresh();
   // Arriving from another page with a place in the address (/es/#about): go there once laid out.
@@ -294,7 +358,11 @@ document.addEventListener('astro:before-swap', (event) => {
   cleanups.forEach((fn) => fn());
   cleanups = [];
   // The incoming page must know that scripts are running, or it shows its no-script fallbacks.
-  const next = (event as Event & { newDocument: Document }).newDocument.documentElement;
+  const { newDocument, viewTransition } = event as Event & { newDocument: Document; viewTransition: ViewTransition };
+  const next = newDocument.documentElement;
   next.classList.add('js', 'ready');
   next.classList.toggle('orbit-on', orbit);
+  next.classList.toggle('falling', falling);
+  // Landing on a planet, the change happens behind the veil: no fade of its own on top.
+  if (falling) { viewTransition.ready.catch(() => {}); viewTransition.skipTransition(); }
 });

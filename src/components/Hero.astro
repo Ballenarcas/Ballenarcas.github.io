@@ -11,6 +11,10 @@ const letters = [...author.name];
       {letters.map((ch, i) => <span aria-hidden="true" style={`--i:${i}`}>{ch === ' ' ? ' ' : ch}</span>)}
     </h1>
     <p class="lead rise" style="--t:0.95s">{t(lang, 'hero.phrase')}</p>
+    <p class="hero-links rise" style="--t:1.15s">
+      <a class="btn" href="#expeditions">{t(lang, 'hero.work')}</a>
+      <a class="link" href="#contact">{t(lang, 'hero.contact')}</a>
+    </p>
   </div>
   <a class="scroll-cue hud rise" style="--t:1.5s" href="#about">{t(lang, 'hero.cue')}<i></i></a>
 </section>

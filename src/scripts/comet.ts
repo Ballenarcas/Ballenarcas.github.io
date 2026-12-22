@@ -29,7 +29,8 @@ function fly() {
   const ratio = Math.min(devicePixelRatio || 1, 1.5);
   const w = (canvas.width = Math.round(innerWidth * ratio));
   const h = (canvas.height = Math.round(innerHeight * ratio));
-  setTimeout(() => note(words(), 6000), FLIGHT * 0.45);
+  // Only over the first screen: further down it would cover what is being read.
+  setTimeout(() => { if (scrollY < innerHeight * 0.5 && document.querySelector('[data-hero]')) note(words(), 6000); }, FLIGHT * 0.45);
 
   // From high on one side to lower on the other, a slight curve; it splits a little past the middle.
   const left = Math.random() < 0.5;
@@ -99,11 +100,13 @@ function fly() {
 export function comet(): () => void {
   const hero = document.getElementById('top');
   if (!hero || seen() || matchMedia('(prefers-reduced-motion: reduce)').matches) return () => {};
+  const opening = document.documentElement.classList.contains('opening');
   let timer = 0;
   const go = () => {
     if (document.hidden) return; // waits for the tab to be shown
     document.removeEventListener('visibilitychange', go);
-    timer = window.setTimeout(() => { if (!seen()) fly(); }, WAIT);
+    // After the opening eclipse, not over it.
+    timer = window.setTimeout(() => { if (!seen()) fly(); }, WAIT + (opening ? 4000 : 0));
   };
   document.addEventListener('visibilitychange', go);
   go();

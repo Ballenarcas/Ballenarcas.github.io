@@ -39,8 +39,8 @@ Projects are data. Nothing about a project is written in a component.
    | `accent` | Colour of the project's planet |
    | `repo`, `demo` | Links. Leave `demo` out when there is none |
    | `draft` | `true` hides the project from the published site |
-   | `planet`, `accent2`, `planetSize` | Optional. The planet's designed look in the 3D orbit (`tech`, `organic`, `network`, `celestial`), its second colour and its size. Without `planet`, a surface is picked automatically |
-   | `planetTextures` | `true` when the project has a texture set: put its five maps in `assets-src/planets/<slug>_{albedo,normal,height,roughness,emissive}.png` and run `python3 tools/pack_planet_textures.py`. They become `public/textures/planets/<slug>_{albedo,normal,data}_{256,512}.webp` (data = height, roughness and emissive in one image). Without them, or until they load, the surface is drawn by the shader |
+   | `planet`, `accent2`, `planetSize` | Optional. The planet's designed look in the 3D orbit (`tech`, `organic`, `network`, `celestial`, `loop`), its second colour and its size. Without `planet`, a surface is picked automatically |
+   | `planetTextures` | `true` when the project has a drawn planet: a function for its slug in `tools/make_planets.py`. Run `python tools/make_planets.py <slug>` (needs numpy and Pillow; `--draft` for a quick look) to write `public/textures/planets/<slug>_{albedo,normal,data}_{256,512,1024}.webp` and `<slug>_still.webp`, the picture used outside the 3D scene. Without them the planet is a plain sphere in the project's colours |
    | `status: "private"` | The project shows only its name and summary: no page, no links, no stack. `repo`, `cover` and `tagline` can then be left out |
 
 4. **Push to `main`.** The project appears among the expeditions, gets its own page in both languages and joins the "next expedition" chain.
@@ -77,20 +77,32 @@ One value, `eclipse`, goes from 0 (full violet Moon) to 1 (total eclipse) with t
 - **Aura**, one shader on one plane behind the Moon, with five layers that each move at their own pace: a breathing halo on the limb, corona-like streamers, short aurora curtains, a small cloud of violet gas and a few faint motes. It grows with the eclipse and leans towards the hidden sun; it steps back when the Moon is close. The rim light on the Moon follows the same pattern as the streamers.
 - On slow devices the fine grit, the smallest craters, the motes and the finer threads go first.
 
+## The four big moments
+
+- **The opening eclipse** (first visit to the home page). The page stays dark; a thin ring of light appears round the Moon, the flash of the diamond ring bursts at its edge and the Moon comes out of the shadow while the name lights up. About three seconds; any click, key, wheel or touch skips it. The head script in `Base.astro` adds `opening` to `<html>` and gives up after three seconds if the scene is not ready; `OPENING` in `controller.ts` holds the times. It plays once per browser (`vm-opening` in `localStorage`); `?opening` in the address brings it back.
+- **The reveal of the system.** Entering the expeditions, the camera opens on a close-up of the Moon and pulls back at speed; the planets fly in one after the other and each traces its orbit. It plays by itself (`REVEAL` in `scene.ts`), shorter when the visitor comes back.
+- **The landing.** Opening an expedition, the camera falls to its planet (`DIVE` in `scene.ts`), the planet's air closes over the screen (`.veil`) and the project page appears over that planet's horizon. A new-tab click stays a plain link.
+- **The undiscovered planet.** At the edge of the system, on a dashed orbit, a dark world: "Next expedition: yours". Touching it brings its dawn and leads to the contact scene. It is the last label in `Expeditions.astro` (id `next`), not a project.
+
+None of them runs with reduced motion or in 2D: the page shows at once, projects open as plain pages with their planet's colour in the sky, and the undiscovered planet is the last row of the list.
+
 ## The orbit of the projects
 
 With the 3D scene, the expeditions section is a pinned stage the scroll travels through: every published project is a planet circling the Moon. Nothing is written per project: size, orbit, surface (rock, banded gas or ice), ring and colour come from the project's data (`featured`, `order`, `accent`, its slug as a seed). Add a project and it gets a planet.
 
+- **Each planet says something about its project.** CIELITH, a night-blue giant with rings, a great storm and an aurora. Booost, ice plates whose light beats at a resting heart rate, inside an activity ring. Ciclo, a world built level on level, with six moons for the six agents of `/ciclo`. Mercadito, olive country with fields, a green sea and weather. Votify, a violet night where every light is a vote.
+- **A system round the Moon.** The Moon is the hub and the largest body. Each planet has its orbit drawn in its own colour, brighter behind it like a wake.
+- **An even pace.** All planets go round at one pace, evenly spread, so they never cover each other or leave the frame; under the pointer they slow down.
 - **One camera, one owner.** `camera.ts` describes a camera as a rig (what it looks at, from where, how much fits on screen). The director follows one source at a time, the exploration (the scroll through the section) or one planet. Any change starts from the camera as it is at that moment and blends into the new source, so quick clicks, planet to planet, closing and scrolling during a focus never jump.
 - **Exploration**: the progress is measured on the section itself. The system of planets comes in as the section arrives, holds a steady view centred on the Moon while it scrolls (no zoom, a few degrees of drift) and goes as it leaves. The planets keep turning on their orbits by themselves.
-- **Focus**: a click, a tap or Enter on a planet's label flies the camera to it, follows it round its orbit and opens its panel; the scroll keeps working. Escape, the close button or clicking empty sky go back to the composition of the current scroll position. Leaving the section closes it.
+- **Focus**: a click, a tap or Enter on a planet's label flies the camera to it, follows it round its orbit and opens its panel; the scroll keeps working. The arrows in the panel, or the arrow keys, go from project to project. Escape, the close button or clicking empty sky go back to the composition of the current scroll position. Leaving the section closes it.
 - Without 3D (2D, reduced motion, no script) the section is the list of expeditions, as before.
 
 ## How the scene adapts
 
 - **High** (computers): full planets with 512-wide texture sets.
 - **Medium** (phones and tablets): 256-wide planet textures, pixel ratio up to 1.5, lighter geometry.
-- **Low** (little memory or 4 cores or fewer): as medium, pixel ratio 1, fewer stars, planets without cloud layers and rocks, and only their small texture sets.
+- **Low** (little memory or 4 cores or fewer): as medium, pixel ratio 1, fewer stars, planets without cloud layers, and only their small texture sets.
 - **2D**: no WebGL, very little memory or data-saver mode. A picture of the violet Moon moved with CSS.
 - **Reduced motion**: a still full violet Moon over the first screen, no eclipse and no animation; the projects are a list.
 - If frames arrive late, the scene lowers its own quality.
@@ -104,6 +116,10 @@ Add `?high`, `?medium`, `?low` or `?flat` to the address to force one of them wh
 3. The planets' textures, only when the projects section is about a screen and a half away (or behind the loading screen): one light set per planet (512 wide on computers, 256 on phones), most important first, two at a time, decoded off the main thread.
 
 Nothing blocks the page: there is no loading screen. The head script asks for the 3D scene's code and the Moon's first map at once (the chunk name is written in at build time by the `preload-scene` integration in `astro.config.mjs`), the Moon fades in when ready, and at the first idle moment the planets are prepared in the background: textures, shaders and one draw into a single pixel. Fetches are cancelled when leaving the page.
+
+## The planets' maps
+
+`tools/make_planets.py` draws every planet offline from 3D noise, the undiscovered one (`next`) included. `assets-src/planets/`, `tools/bake_planets.cjs`, `tools/planet_surface_bake.glsl` and `tools/pack_planet_textures.py` made the previous planets and are no longer used; running `pack_planet_textures.py` would overwrite the current maps.
 
 ## Credits
 

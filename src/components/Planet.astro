@@ -1,6 +1,10 @@
 ---
-// A project's planet: a sphere shaded with CSS in the project's colour.
-interface Props { accent: string; name?: string }
-const { accent, name } = Astro.props;
+// A project's planet: a picture of its 3D planet (tools/make_planets.py), or without one a sphere
+// shaded with CSS in the project's colour.
+import { slugOf, type Project } from '../lib';
+interface Props { project: Project; name?: string }
+const { project, name } = Astro.props;
+const { accent, planetTextures } = project.data;
+const still = planetTextures ? `;--still:url(/textures/planets/${slugOf(project)}_still.webp)` : '';
 ---
-<span class="planet" style={`--accent:${accent}`} aria-hidden="true" transition:name={name}></span>
+<span class:list={['planet', { real: planetTextures }]} style={`--accent:${accent}${still}`} aria-hidden="true" transition:name={name}></span>

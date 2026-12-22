@@ -30,7 +30,7 @@ const projects = defineCollection({
       /** Colour of the project's planet. */
       accent: z.string().regex(/^#[0-9a-fA-F]{6}$/),
       /** The planet in the 3D orbit: a designed look, its second colour and its size. All optional. */
-      planet: z.enum(['tech', 'organic', 'network', 'celestial']).optional(),
+      planet: z.enum(['tech', 'organic', 'network', 'celestial', 'loop']).optional(),
       accent2: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
       planetSize: z.enum(['medium', 'medium-large']).optional(),
       /** `true` when public/textures/planets holds <slug>_albedo, _normal, _height, _roughness and _emissive .png. */

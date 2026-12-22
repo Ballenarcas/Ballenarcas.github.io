@@ -26,6 +26,8 @@ const list = (await projectsFor(lang)).filter((p) => p.data.status !== 'private'
 const next = list[(list.findIndex((p) => p.id === entry.id) + 1) % list.length];
 const portrait = d.videoOrientation === 'portrait';
 const poster = d.videoPoster ? await getImage({ src: d.videoPoster, width: portrait ? 720 : 1280, format: 'webp' }) : undefined;
+// The picture shown when the page is shared: the project's own cover.
+const share = d.cover ? await getImage({ src: d.cover, width: 1200, height: 630, fit: 'cover', position: 'top', format: 'jpg' }) : undefined;
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'CreativeWork',
@@ -36,13 +38,15 @@ const jsonLd = {
   inLanguage: lang,
 };
 ---
-<Base lang={lang} title={d.title} description={d.summary} jsonLd={jsonLd}>
+<Base lang={lang} title={d.title} description={d.summary} image={share?.src} jsonLd={jsonLd}>
   <Nav lang={lang} />
-  <header class={`phead ${portrait ? 'portrait' : 'landscape'}`} id="top" data-pose="detail" style={`--accent:${d.accent}`}>
+  <header class={`phead ${portrait ? 'portrait' : 'landscape'}`} id="top" data-pose="detail"
+    data-planet={slug} data-rank={list.findIndex((p) => p.id === entry.id)} data-accent={d.accent} data-featured={String(d.featured)} data-look={d.planet}
+    data-accent2={d.accent2} data-size={d.planetSize} data-textures={d.planetTextures ? 'true' : undefined} style={`--accent:${d.accent}`}>
     <div class="phead-text">
       <p class="hud" data-r><a class="link" href={`/${lang}/#expeditions`}>← {t(lang, 'project.back')}</a></p>
       <div class="phead-title">
-        <Planet accent={d.accent} name={`planet-${slug}`} />
+        <Planet project={entry} name={`planet-${slug}`} />
         <h1 transition:name={`title-${slug}`}>{d.title}</h1>
       </div>
       <p class="lead" data-r style="--d:1">{d.tagline}</p>
@@ -87,7 +91,7 @@ const jsonLd = {
     )}
     <a class="next" href={`/${lang}/projects/${slugOf(next)}/`} style={`--accent:${next.data.accent}`}>
       <span class="hud">{t(lang, 'project.next')}</span>
-      <span class="next-name"><Planet accent={next.data.accent} />{next.data.title}</span>
+      <span class="next-name"><Planet project={next} />{next.data.title}</span>
     </a>
   </main>
   <Contact lang={lang} pose="detail-end" />

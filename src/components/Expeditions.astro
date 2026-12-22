@@ -14,7 +14,7 @@ const { lang, projects } = Astro.props;
 const featured = projects.filter((p) => p.data.featured && !isPrivate(p));
 const rest = projects.filter((p) => !featured.includes(p));
 // How long the system stays on screen, in screens of scroll: a little longer with more planets.
-const screens = (1.9 + 0.2 * projects.length).toFixed(2);
+const screens = (2.1 + 0.2 * projects.length).toFixed(2);
 ---
 <section class="scene expeditions" id="expeditions" data-pose="projects">
   <div class="orbit-track" data-orbit-track style={`--screens:${screens}`}>
@@ -37,10 +37,19 @@ const screens = (1.9 + 0.2 * projects.length).toFixed(2);
               </button>
             </li>
           ))}
+          <li>
+            <button type="button" class="orbit-label is-next" data-planet="next" data-accent="#ffb08a" data-look="unknown" data-size="medium" data-textures="true" style="--accent:#ffb08a">
+              <span>{t(lang, 'work.yours')}</span>
+            </button>
+          </li>
         </ul>
         <p class="orbit-hint hud" aria-hidden="true">{t(lang, 'work.orbitHint')}</p>
       </div>
       <div class="orbit-panel" id="orbit-panel" data-orbit-panel role="dialog" aria-modal="false" hidden>
+        <div class="orbit-step">
+          <button type="button" data-orbit-step="-1" aria-label={t(lang, 'work.prev')}><span aria-hidden="true">←</span></button>
+          <button type="button" data-orbit-step="1" aria-label={t(lang, 'work.next')}><span aria-hidden="true">→</span></button>
+        </div>
         <button type="button" class="orbit-close" data-orbit-close aria-label={t(lang, 'work.close')}><span aria-hidden="true">×</span></button>
         {projects.map((p, i) => <OrbitCard lang={lang} project={p} index={i} />)}
       </div>
@@ -54,5 +63,9 @@ const screens = (1.9 + 0.2 * projects.length).toFixed(2);
         {rest.map((p, i) => <Expedition lang={lang} project={p} index={featured.length + i} compact />)}
       </div>
     )}
+    <a class="exp-yours" href="#contact">
+      <span class="planet real" style="--still:url(/textures/planets/next_still.webp)" aria-hidden="true"></span>
+      <span>{t(lang, 'work.yours')}</span>
+    </a>
   </div>
 </section>

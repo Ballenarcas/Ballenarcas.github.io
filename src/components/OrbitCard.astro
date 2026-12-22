@@ -21,9 +21,9 @@ const priv = isPrivate(project);
       <Image src={d.cover} alt="" widths={[420, 760]} sizes="(max-width: 700px) 92vw, 380px" loading="lazy" />
     </a>
   )}
-  <p class="exp-meta hud"><span>{lang === 'es' ? 'Expedición' : 'Expedition'} {number}</span><StatusBadge lang={lang} status={d.status} /></p>
+  <p class="exp-meta hud"><span>{t(lang, 'work.number')} {number}</span><StatusBadge lang={lang} status={d.status} /></p>
   <div class="orbit-title">
-    <Planet accent={d.accent} name={`planet-${slug}`} />
+    <Planet project={project} name={`planet-${slug}`} />
     <h3 id={`card-${slug}`}>{priv ? d.title : <a href={href} transition:name={`title-${slug}`}>{d.title}</a>}</h3>
   </div>
   {d.tagline && <p class="orbit-tagline">{d.tagline}</p>}

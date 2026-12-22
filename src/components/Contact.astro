@@ -11,6 +11,7 @@ const { lang, pose = 'contact', n } = Astro.props;
     <p class="lead" data-r style="--d:2">{t(lang, 'contact.sentence')}</p>
     <a class="mail" href={`mailto:${author.email}`} data-r style="--d:3">{author.email}</a>
     <ul class="contact-links" data-r style="--d:4">
+      <li><button type="button" class="link" data-copy={author.email} data-done={t(lang, 'contact.copied')}><span aria-live="polite">{t(lang, 'contact.copy')}</span></button></li>
       <li><a class="link ext" href={author.github} rel="me noopener">GitHub</a></li>
       <li><a class="link ext" href={author.linkedin} rel="me noopener">LinkedIn</a></li>
     </ul>

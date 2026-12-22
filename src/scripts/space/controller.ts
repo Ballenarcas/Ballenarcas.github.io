@@ -20,6 +20,10 @@ export interface Frame extends Pose {
   orbit: number;
   /** Progress through the orbit, 0..1, measured on the projects section only. Smoothed. */
   orbitProgress: number;
+  /** The flash at the edge of the Moon as the opening eclipse ends, 0..1. */
+  flash: number;
+  /** How bright the stars are, 0..1: they come out after the opening eclipse. */
+  stars: number;
 }
 
 export interface SpaceRenderer {
@@ -40,6 +44,12 @@ export const orbitOn = () => document.documentElement.classList.contains('orbit-
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
+/** 0 before a, 1 after b, smooth in between. */
+const between = (t: number, a: number, b: number) => smooth(clamp01((t - a) / (b - a)));
+
+/** The opening eclipse, in seconds: a ring of light in the dark, the flash, and the Moon comes out while it
+ *  takes its place over the name. */
+const OPENING = { ring: 0.9, flash: 1.3, end: 3.2 };
 
 export class SpaceController {
   private renderer: SpaceRenderer | null = null;
@@ -63,6 +73,9 @@ export class SpaceController {
   private follow = 7;
   private readonly animate: boolean;
   onFrame: ((frame: Frame) => void) | null = null;
+  /** Seconds into the opening eclipse, -1 when it is not playing. */
+  private opening = -1;
+  private onLit: (() => void) | null = null;
 
   constructor(options: { animate: boolean }) {
     this.animate = options.animate;
@@ -79,8 +92,30 @@ export class SpaceController {
     this.start();
   }
 
-  /** Read the scenes of the page that is now on screen. Call it after every navigation. */
-  bind() {
+  /** Play the opening eclipse. `onLit` is called once, at the flash or when the visitor skips it. */
+  open(onLit: () => void) {
+    this.opening = 0;
+    this.onLit = onLit;
+  }
+
+  /** Cut the opening short: the Moon carries on to its place from wherever it is. */
+  skip = () => {
+    if (this.opening < 0) return;
+    this.introStart = performance.now() - 2600 * clamp01(this.opening / OPENING.ring);
+    this.opening = -1;
+    this.lit();
+  };
+
+  private lit() {
+    this.onLit?.();
+    this.onLit = null;
+  }
+
+  /** Read the scenes of the page that is now on screen. Call it after every navigation.
+   *  `cut`: take the new page's place at once, unseen, instead of gliding to it. */
+  bind(cut = false) {
+    this.skip();
+    if (cut) this.eclipse = -1;
     this.observer?.disconnect();
     this.observer = new ResizeObserver(this.measure);
     this.observer.observe(document.body);
@@ -156,7 +191,8 @@ export class SpaceController {
 
   private tick = (now: number) => {
     this.raf = this.animate ? requestAnimationFrame(this.tick) : 0;
-    const elapsed = (now - this.last) / 1000;
+    // Never negative: the first frame's clock can start a little before `last` was taken.
+    const elapsed = Math.max(0, now - this.last) / 1000;
     const dt = Math.min(0.05, elapsed);
     this.last = now;
     const y = scrollY;
@@ -186,19 +222,40 @@ export class SpaceController {
         if (Math.abs(orbitTarget[i] - this.orbit[i]) < 1e-4) this.orbit[i] = orbitTarget[i];
       }
     }
+    let light = this.eclipse;
+    let intro = this.animate ? clamp01((now - this.introStart) / 2600) : 1;
+    let flash = 0;
+    let stars = 1;
+    if (this.opening >= 0) {
+      const s = (this.opening += Math.min(0.1, elapsed));
+      const o = OPENING;
+      // From right behind the Moon the sun slides out at one side and swings round to the front.
+      light = 1.2 - 0.2 * between(s, o.ring, o.flash) - between(s, o.flash - 0.1, o.end);
+      this.eclipse = Math.max(0, Math.min(1, light + (eclipseTarget - light) * between(s, o.flash, o.end)));
+      light = Math.max(light, this.eclipse);
+      this.current = mixPose({ ...target, x: 0, y: 0.06, r: target.r * 1.5 }, target, between(s, o.flash - 0.1, o.end));
+      intro = clamp01(s / o.ring);
+      flash = between(s, o.ring, o.flash) * (1 - between(s, o.flash, o.flash + 0.9));
+      stars = 0.12 + 0.88 * between(s, o.flash, o.end);
+      if (s >= o.flash) this.lit();
+      if (s >= o.end) { this.opening = -1; this.introStart = now - 2600; }
+      if (y > 4) this.skip();
+    }
     const kp = 1 - Math.exp(-dt * 3);
     this.pointer = [this.pointer[0] + (this.pointerTarget[0] - this.pointer[0]) * kp, this.pointer[1] + (this.pointerTarget[1] - this.pointer[1]) * kp];
     const frame: Frame = {
       ...this.current,
       time: now / 1000,
-      intro: this.animate ? clamp01((now - this.introStart) / 2600) : 1,
+      intro,
       pointer: this.pointer,
       progress,
       eclipse: this.eclipse,
-      light: sunFor(this.eclipse),
+      light: sunFor(light),
       screens: y / this.height,
       orbit: this.orbit[0],
       orbitProgress: this.orbit[1],
+      flash,
+      stars,
     };
     this.renderer?.draw(frame);
     this.onFrame?.(frame);

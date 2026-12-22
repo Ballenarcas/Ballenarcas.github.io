@@ -18,7 +18,7 @@ const priv = isPrivate(project);
 ---
 {compact ? (
   <article class="exp-row" style={`--accent:${d.accent}`}>
-    <Planet accent={d.accent} />
+    <Planet project={project} />
     <h4>{priv ? d.title : <a href={href}>{d.title}</a>} <StatusBadge lang={lang} status={d.status} /></h4>
     <p>{d.summary}</p>
     {!priv && (
@@ -47,10 +47,10 @@ const priv = isPrivate(project);
             sizes={portrait ? '290px' : '(min-width: 960px) 56vw, 100vw'} loading="lazy" />
         )}
       </a>
-      <Planet accent={d.accent} name={`planet-${slug}`} />
+      <Planet project={project} name={`planet-${slug}`} />
     </div>
     <div class="exp-info">
-      <p class="exp-meta hud" data-r><span>{lang === 'es' ? 'Expedición' : 'Expedition'} {number}</span><StatusBadge lang={lang} status={d.status} /></p>
+      <p class="exp-meta hud" data-r><span>{t(lang, 'work.number')} {number}</span><StatusBadge lang={lang} status={d.status} /></p>
       <h3 class="exp-name" data-r style="--d:1"><a href={href} transition:name={`title-${slug}`}>{d.title}</a></h3>
       <p data-r style="--d:2">{d.summary}</p>
       <p class="exp-tech hud" data-r style="--d:3">{d.stack.join(' · ')}</p>

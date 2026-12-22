@@ -3,8 +3,10 @@
 import {
   AdditiveBlending,
   BufferGeometry,
+  Color,
   Euler,
   Float32BufferAttribute,
+  LineSegments,
   LinearFilter,
   LinearMipmapLinearFilter,
   RepeatWrapping,
@@ -26,9 +28,10 @@ import {
   WebGLRenderer,
   type Texture,
 } from 'three';
+import gsap from 'gsap';
 import type { Frame, SpaceRenderer } from './controller';
 import { applyRig, copyRig, Director, makeRig, mixRig, nearAngle, TELE_DISTANCE, TELE_FOV, type Rig } from './camera';
-import { PlanetSystem, type PlanetDef, type PlanetSpot } from './planets';
+import { NEXT, PlanetSystem, type PlanetDef, type PlanetSpot } from './planets';
 
 /** What the page needs to know about the orbit, every frame it is on. */
 export interface OrbitState {
@@ -37,6 +40,8 @@ export interface OrbitState {
   focus: string | null;
   /** 0..1 while the camera travels to a new target, 1 when it has arrived. */
   travel: number;
+  /** 0..1 while the camera pulls back and the system comes into view. */
+  reveal: number;
 }
 
 export type Quality = 'high' | 'medium' | 'low';
@@ -176,7 +181,48 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+// Speed: the stars stretched into lines from the centre of the screen, while the camera pulls back from the
+// Moon or falls to a planet.
+const STREAK_VERT = /* glsl */ `
+attribute vec4 aRay; // direction, place along it, depth, which end of the line
+uniform float uTravel;
+uniform float uOn;
+uniform float uAspect;
+varying float vAlpha;
+void main() {
+  float r = fract(aRay.y + uTravel * (0.35 + 0.65 * aRay.z));
+  float along = 0.08 + 2.1 * r * r + aRay.w * uOn * aRay.z * (0.05 + 0.5 * r);
+  gl_Position = vec4(cos(aRay.x) * along / uAspect, sin(aRay.x) * along, 0.9998, 1.0);
+  vAlpha = uOn * (1.0 - aRay.w) * smoothstep(0.0, 0.3, r) * smoothstep(1.0, 0.85, r) * (0.3 + 0.7 * aRay.z);
+}`;
+const STREAK_FRAG = /* glsl */ `
+uniform vec3 uColor;
+varying float vAlpha;
+void main() { gl_FragColor = vec4(uColor, vAlpha); }`;
+
+// The diamond ring: the first sunlight past the edge of the Moon.
+const FLARE_FRAG = /* glsl */ `
+uniform float uOn;
+varying vec2 vUv;
+void main() {
+  vec2 q = (vUv - 0.5) * 2.0;
+  float d = length(q);
+  float light = 2.6 * exp(-d * d * 900.0) + 0.75 * exp(-d * 17.0) + 0.22 * exp(-d * 4.5);
+  light += 0.7 * exp(-abs(q.y) * 120.0) * exp(-abs(q.x) * 4.0) + 0.3 * exp(-abs(q.x) * 150.0) * exp(-abs(q.y) * 9.0);
+  light *= uOn * smoothstep(1.0, 0.55, d);
+  if (light < 0.002) discard;
+  gl_FragColor = vec4(mix(vec3(0.66, 0.5, 1.0), vec3(1.0, 0.98, 1.0), min(1.0, light * 1.6)), min(1.0, light));
+}`;
+
 const ease = (t: number) => 1 - Math.pow(1 - t, 3);
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const smoothstep = (t: number) => t * t * (3 - 2 * t);
+/** The pull back: it takes off at once and brakes for most of the way. */
+const pull = (t: number) => (1 - Math.pow(2, -9 * Math.pow(t, 1.4))) / (1 - Math.pow(2, -9));
+/** Seconds the reveal of the system lasts: the first time, and when the visitor comes back to it. */
+const REVEAL = [2.8, 1.5];
+/** Seconds of the fall to a planet. */
+const DIVE = 1.5;
 const UP = new Vector3(0, 1, 0);
 /** The camera's drift round the Moon for a progress through the orbit: a few degrees, no more. */
 const orbitYaw = (s: number) => 0.35 + s * 0.3;
@@ -208,6 +254,17 @@ export class MoonScene implements SpaceRenderer {
   private moon: Mesh<SphereGeometry, ShaderMaterial>;
   private glow: Mesh<PlaneGeometry, ShaderMaterial>;
   private stars: Points<BufferGeometry, ShaderMaterial>;
+  private streaks: LineSegments<BufferGeometry, ShaderMaterial>;
+  private flare: Mesh<PlaneGeometry, ShaderMaterial>;
+  /** How far the system has been revealed, 0..1: 0 is a close-up of the Moon. */
+  private reveal = 0;
+  private revealFor = REVEAL[0];
+  /** The fall to a planet: -1 when there is none, else 0..1. */
+  private dive = -1;
+  private landed: (() => void) | null = null;
+  /** The planet a project page stands on: its horizon, how far it has risen, and what is left of the fall. */
+  private sky = { id: null as string | null, next: null as PlanetDef | null, k: 0, fall: 0 };
+  private skyAt = new Vector3();
   private aspect = 1;
   private rotation = new Matrix4();
   private euler = new Euler();
@@ -258,8 +315,12 @@ export class MoonScene implements SpaceRenderer {
     this.stars.renderOrder = 0;
     this.glow.renderOrder = 1;
     this.moon.renderOrder = 2;
+    this.streaks = this.makeStreaks(quality === 'high' ? 260 : quality === 'medium' ? 150 : 70);
+    this.flare = new Mesh(new PlaneGeometry(1, 1), new ShaderMaterial({ vertexShader: GLOW_VERT, fragmentShader: FLARE_FRAG, uniforms: { uOn: { value: 0 } }, transparent: true, depthTest: false, depthWrite: false, blending: AdditiveBlending }));
+    this.flare.renderOrder = 4;
+    this.flare.visible = false;
     this.planets = new PlanetSystem(quality, (t) => this.renderer.initTexture(t));
-    this.scene.add(this.stars, this.glow, this.moon, this.planets.group);
+    this.scene.add(this.stars, this.streaks, this.glow, this.moon, this.planets.group, this.flare);
 
     canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
 
@@ -328,6 +389,30 @@ export class MoonScene implements SpaceRenderer {
     return points;
   }
 
+  private makeStreaks(count: number) {
+    const ray = new Float32Array(count * 8);
+    for (let i = 0; i < count; i++) {
+      const a = i * 2.39996;
+      const at = (i * 0.61803) % 1;
+      const depth = (i * 0.75488) % 1;
+      ray.set([a, at, depth, 0, a, at, depth, 1], i * 8);
+    }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('aRay', new Float32BufferAttribute(ray, 4));
+    geometry.setAttribute('position', new Float32BufferAttribute(new Float32Array(count * 6), 3));
+    const lines = new LineSegments(geometry, new ShaderMaterial({
+      vertexShader: STREAK_VERT,
+      fragmentShader: STREAK_FRAG,
+      uniforms: { uTravel: { value: 0 }, uOn: { value: 0 }, uAspect: { value: 1 }, uColor: { value: new Color(0.82, 0.76, 1) } },
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+    }));
+    lines.frustumCulled = false;
+    lines.visible = false;
+    return lines;
+  }
+
   resize(width: number, height: number) {
     this.width = width;
     this.height = height;
@@ -361,7 +446,19 @@ export class MoonScene implements SpaceRenderer {
     this.prevTime = f.time;
     this.weight = f.orbit;
     this.moonAt.set(x, y, 0);
-    this.planets.update({ dt, weight: f.orbit, progress: f.orbitProgress, moon: this.moonAt, moonRadius: radius, turn: carried });
+    // The reveal plays by itself once the section is in place, whatever the scroll does. Coming back up
+    // from the last scene the system is already there.
+    if (f.orbit < 0.02) this.reveal = 0;
+    else if (this.reveal === 0 && f.orbitProgress > 0.6) this.reveal = 1;
+    else if (f.orbit > 0.5 && this.reveal < 1) {
+      this.reveal = Math.min(1, this.reveal + dt / this.revealFor);
+      if (this.reveal === 1) this.revealFor = REVEAL[1];
+    }
+    if (this.dive >= 0 && this.dive < 1) {
+      this.dive = Math.min(1, this.dive + dt / DIVE);
+      if (this.dive === 1) { this.landed?.(); this.landed = null; }
+    }
+    this.planets.update({ dt, weight: f.orbit, progress: f.orbitProgress, moon: this.moonAt, moonRadius: radius, turn: carried, reveal: this.reveal, sky: this.horizon(f) });
     this.camera.aspect = this.aspect;
     applyRig(this.camera, this.director.update(this.wanted(f.orbit, f.orbitProgress), dt));
     // The shading works in view space: the Moon's turn as the camera sees it.
@@ -399,12 +496,34 @@ export class MoonScene implements SpaceRenderer {
 
     this.planets.light(this.camera, this.light);
 
+    this.flare.visible = f.flash > 0.002;
+    if (this.flare.visible) {
+      // On the edge of the disc, where the sun is about to come out.
+      const l = Math.hypot(this.light.x, this.light.y);
+      this.flare.position.set(x + radius * (l > 0.02 ? this.light.x / l : -0.93), y + radius * (l > 0.02 ? this.light.y / l : 0.37), 0.1);
+      this.flare.scale.setScalar(radius * (3.4 + 3.4 * f.flash));
+      this.flare.material.uniforms.uOn.value = f.flash;
+    }
+    const pulling = this.reveal > 0 && this.reveal < 1 ? Math.sin(Math.PI * Math.min(1, this.reveal / 0.55)) * f.orbit : 0;
+    const falling = this.dive > 0 ? this.dive * this.dive : 0;
+    const speed = Math.max(pulling, falling);
+    this.streaks.visible = speed > 0.01;
+    if (this.streaks.visible) {
+      const w = this.streaks.material;
+      w.uniforms.uOn.value = speed;
+      w.uniforms.uAspect.value = this.aspect;
+      w.uniforms.uTravel.value += dt * (falling ? 1.1 * falling : -0.9 * pulling);
+      // Falling, they pass in front of the planet.
+      w.depthTest = !falling;
+      this.streaks.renderOrder = falling ? 5 : 0;
+    }
+
     // The stars turn with the camera, so a move round the Moon reads as travel.
     const rig = this.director.rig;
     const s = this.stars.material.uniforms;
     (s.uShift.value as Vector2).set(f.pointer[0] * -0.006 - (rig.yaw - carried) * 0.08, f.screens * 0.05 + f.pointer[1] * -0.006 + rig.pitch * 0.12);
     s.uTime.value = f.time;
-    s.uFade.value = Math.min(1, f.intro * 2.2);
+    s.uFade.value = Math.min(1, f.intro * 2.2) * f.stars;
 
     this.renderer.render(this.scene, this.camera);
     this.warm();
@@ -435,13 +554,20 @@ export class MoonScene implements SpaceRenderer {
     // A steady view of the whole system, centred on the Moon: no zoom, no lean, only a slow drift round.
     r.target.copy(this.moonAt);
     r.yaw = orbitYaw(s);
-    r.pitch = 0.36;
+    // Tall screens look down on the system more, so the orbits use their height.
+    const tall = this.aspect < 0.85;
+    const k = pull(this.reveal);
+    r.yaw -= 1.1 * (1 - k);
+    r.pitch = mix(0.04, tall ? 0.78 : 0.4, k);
     // Wide enough for the outermost orbit with room to spare, so the system is seen from afar.
     // On tall screens the view stops short of that, or the planets would be specks.
-    r.frame = Math.min(this.aspect < 0.85 ? 2.1 : 3, Math.max(1.25, (reach * 1.12) / this.aspect));
-    r.fov = 30;
-    r.shiftX = 0;
-    r.shiftY = 0;
+    const system = Math.min(3, Math.max(1.2, (reach * 1.12) / this.aspect));
+    // It opens on a close-up of the Moon and pulls back at speed until the whole system is in view.
+    r.frame = Math.exp(mix(Math.log(this.moon.scale.x * 0.95), Math.log(system), k));
+    r.fov = mix(52, 30, k);
+    // Wide screens: a little to the right and down, clear of the heading.
+    r.shiftX = tall ? 0 : 0.07 * k;
+    r.shiftY = tall ? 0 : -0.08 * k;
   }
 
   /** Close on one planet, from outside its orbit, with the Moon behind it. The planet sits to the left
@@ -461,11 +587,47 @@ export class MoonScene implements SpaceRenderer {
     r.yaw = this.focusYaw;
     // From a little above the plane of the orbits, so the other planets pass below the line of sight.
     r.pitch = 0.4;
-    r.frame = p.radius / (tall ? 0.28 : 0.36);
+    r.frame = p.radius / (tall ? 0.25 : 0.38);
     r.fov = 34;
     r.shiftX = tall ? 0 : -0.36;
     r.shiftY = tall ? 0.44 : 0.02;
+    if (id === NEXT) {
+      // No panel to make room for.
+      r.frame *= tall ? 1 : 1.25;
+      r.shiftX = 0;
+      r.shiftY = tall ? 0.1 : 0.02;
+    }
+    if (this.dive >= 0) {
+      // The fall: straight down until the ground is all there is.
+      const k = Math.pow(this.dive, 2.4);
+      const fov = mix(r.fov, 62, k);
+      r.frame = Math.exp(mix(Math.log(r.frame), Math.log(p.radius * 1.12 * Math.tan((fov * Math.PI) / 360)), k));
+      r.fov = fov;
+      r.pitch = mix(r.pitch, 0.12, k);
+      r.shiftX *= 1 - smoothstep(this.dive);
+      r.shiftY *= 1 - smoothstep(this.dive);
+    }
     return r;
+  }
+
+  /** Where the planet of a project page stands: a great curve of ground across the foot of the first screen.
+   *  It goes down with the scroll, and leaves the frame. Null when there is none to draw. */
+  private horizon(f: Frame) {
+    const s = this.sky;
+    // Taking off to the orbit: the close-up of the Moon covers the change.
+    if (!s.next && s.id && f.orbit > 0.02) { gsap.killTweensOf(s); s.id = null; s.k = 0; }
+    if (s.next && !s.id && f.orbit <= 0.02) {
+      s.id = s.next.id;
+      gsap.fromTo(s, { k: 0, fall: 0 }, { k: 1, duration: 1.7, ease: 'power3.out' });
+    }
+    if (!s.id || s.k <= 0) return null;
+    const tall = this.aspect < 0.85;
+    const radius = tall ? 1.35 : Math.max(1.8, 1.6 * this.aspect);
+    const top = (tall ? 0.2 : 0.46) * s.k - 0.35 * (1 - s.k) + 1.25 * s.fall - f.screens * 1.1 + f.pointer[1] * 0.02;
+    if (top < -0.5) return null;
+    // On a wide screen it rises on the side of the film and falls away under the text.
+    this.skyAt.set((tall ? 0 : 0.36 * this.aspect) - f.pointer[0] * 0.03, -1 - radius + top, -radius - 0.5);
+    return { id: s.id, at: this.skyAt, radius };
   }
 
   private tmpV = new Vector3();
@@ -483,12 +645,13 @@ export class MoonScene implements SpaceRenderer {
       spots: on ? this.planets.spots(this.camera, this.width, this.height) : [],
       focus: src.kind === 'focus' ? src.id : null,
       travel: this.director.progress,
+      reveal: this.reveal,
     });
   }
 
   // ---- The orbit, as the page sees it ----
 
-  get busy() { return this.weight > 0.001 || !this.director.settled; }
+  get busy() { return this.weight > 0.001 || !this.director.settled || gsap.isTweening(this.sky); }
 
   setPlanets(defs: PlanetDef[]) {
     // Only the data: no shader is compiled and no texture fetched until the section comes near.
@@ -503,7 +666,7 @@ export class MoonScene implements SpaceRenderer {
     this.warmed = true;
     // Show everything for the one draw, then put every object's visibility back as it was.
     const shown: [Object3D, boolean][] = [];
-    this.planets.group.traverse((o) => { shown.push([o, o.visible]); o.visible = true; });
+    for (const part of [this.planets.group, this.streaks]) part.traverse((o) => { shown.push([o, o.visible]); o.visible = true; });
     this.renderer.setScissorTest(true);
     this.renderer.setScissor(0, 0, 1, 1);
     this.renderer.render(this.scene, this.camera);
@@ -529,7 +692,7 @@ export class MoonScene implements SpaceRenderer {
   showPlanets(ids: string[]) {
     this.planets.show(ids);
     // The framing of the exploration changes with the planets on show: blend into it, never cut.
-    if (this.director.source.kind === 'explore') this.director.follow({ kind: 'explore' }, 1.4);
+    if (this.weight > 0 && this.director.source.kind === 'explore') this.director.follow({ kind: 'explore' }, 1.4);
   }
   hover(id: string | null) { this.planets.hover(id); }
 
@@ -545,6 +708,35 @@ export class MoonScene implements SpaceRenderer {
     // Close up, the planet gets its large texture set.
     if (id) this.planets.sharpen(id);
   }
+
+  /** Fall to the planet the camera is on. Resolves when the ground fills the screen. */
+  fall(): Promise<void> {
+    this.dive = 0;
+    return new Promise((done) => { this.landed = done; });
+  }
+
+  /** The page now on screen belongs to a planet (its horizon rises) or to none (it goes down).
+   *  `fell`: the visitor has just fallen to it, with the screen covered: come out close to the ground. */
+  land(def: PlanetDef | null, fell = false) {
+    const s = this.sky;
+    this.dive = -1;
+    s.next = def;
+    if (def) {
+      this.planets.ensure(def);
+      this.planets.sharpen(def.id);
+    }
+    if (def && fell) {
+      this.director.cut();
+      this.planets.focus(null);
+      gsap.killTweensOf(s);
+      s.id = def.id;
+      s.k = 1;
+      gsap.fromTo(s, { fall: 1 }, { fall: 0, duration: 2.4, ease: 'power3.out' });
+    } else if (s.id && s.id !== def?.id) gsap.to(s, { k: 0, fall: 0, duration: 0.6, ease: 'power2.in', overwrite: true, onComplete: () => { s.id = null; } });
+  }
+
+  /** Light up the undiscovered planet. */
+  discover() { this.planets.discover(); }
 
   /** The planet under a point of the screen, in CSS pixels. */
   pick(x: number, y: number, margin = 22): string | null {
@@ -607,8 +799,8 @@ export class MoonScene implements SpaceRenderer {
     this.moon.material.dispose();
     this.glow.geometry.dispose();
     this.glow.material.dispose();
-    this.stars.geometry.dispose();
-    this.stars.material.dispose();
+    for (const part of [this.stars, this.streaks, this.flare]) { part.geometry.dispose(); part.material.dispose(); }
+    gsap.killTweensOf(this.sky);
     this.renderer.dispose();
   }
 }

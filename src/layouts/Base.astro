@@ -60,6 +60,14 @@ const en = lang === 'en' ? canonical : alt;
           try { slow = Number(localStorage.getItem('vm-flat') || 0); } catch (e) {}
           if (!/[?&](high|medium|low)\b/.test(location.search) && Date.now() - slow < 3 * 864e5) return;
           d.classList.add('orbit-on');
+          // The first visit to the home page opens in the dark, with an eclipse (`?opening` brings it back).
+          // If the scene is not here in three seconds, the page simply shows.
+          var seen = true;
+          try { seen = !!localStorage.getItem('vm-opening'); } catch (e) {}
+          if (/^\/(es|en)\/?$/.test(location.pathname) && !location.hash && (!seen || /[?&]opening\b/.test(location.search))) {
+            d.classList.add('opening');
+            window.__opening = setTimeout(function () { d.classList.remove('opening'); }, 3000);
+          }
           // The 3D scene will run: ask for its code and the Moon's first map right away, in parallel
           // with the rest, instead of after the page's own script. (The chunk's file name is filled
           // in at build time.)
@@ -84,6 +92,8 @@ const en = lang === 'en' ? canonical : alt;
       <img class="moon2d" src="/textures/moon-still.webp" alt="" width="1024" height="1024" decoding="async" loading="lazy" />
     </div>
     <div class="grain" aria-hidden="true"></div>
+    <!-- The air of a planet, closed over the screen while the visitor falls to it. -->
+    <div class="veil" id="veil" aria-hidden="true" transition:persist="veil"></div>
     <div class="page">
       <slot />
     </div>

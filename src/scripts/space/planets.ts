@@ -13,7 +13,6 @@ import {
   DataTexture,
   DoubleSide,
   Group,
-  IcosahedronGeometry,
   InstancedMesh,
   LinearFilter,
   LinearMipmapLinearFilter,
@@ -28,6 +27,7 @@ import {
   SRGBColorSpace,
   Texture,
   Sphere,
+  Vector2,
   Vector3,
   Vector4,
   type PerspectiveCamera,
@@ -49,7 +49,11 @@ export interface PlanetDef {
   textures?: boolean;
 }
 
-export type Look = 'tech' | 'organic' | 'network' | 'celestial';
+export type Look = 'tech' | 'organic' | 'network' | 'celestial' | 'loop' | 'unknown';
+
+/** The planet nobody has been to yet, at the edge of the system: the visitor's own project. It is dark
+ *  until someone touches it. */
+export const NEXT = 'next';
 
 /** Everything that makes one planet look like itself. Each part is optional where it says so. */
 interface LookConfig {
@@ -65,43 +69,58 @@ interface LookConfig {
    *  emissive mask does (its role differs per planet); albedo: the share of the albedo map in the
    *  colour; saturation: of that map's colour; polish: how shiny the smoothest ground gets. */
   surface: { relief: number; fine: number; displace: number; emit: number; albedo: number; saturation: number; polish: number };
-  /** A ring: inner and outer radius (planet radii) and how bright its thread of light is. */
-  ring?: { inner: number; outer: number; glow: number };
-  /** A cloud layer just above the ground. */
-  clouds?: { color: string; coverage: number; scale: number; opacity: number; swirl?: boolean };
-  /** A few small rocks circling close by. */
-  debris?: { count: number; color: string };
+  /** A ring: inner and outer radius (planet radii), how bright its thread of light is (0: a banded
+   *  ring) and how much of that thread is lit, 0..1. */
+  ring?: { inner: number; outer: number; glow: number; arc?: number };
+  /** Small moons evenly spread along the ring. */
+  moons?: number;
+  /** A cloud layer just above the ground, drawn from the colour map's alpha. */
+  clouds?: { color: string };
+  /** The light of the surface beats like a pulse: how much of it, 0..1. */
+  pulse?: number;
   /** Where the look centres its main feature (Cielith's vortex), in the planet's own space. */
   pole?: [number, number, number];
 }
 
 const LOOKS: Record<Look, LookConfig> = {
-  // Booost: a world of energy, dark polished plates split by rivers of blue-white light; a fine ring.
+  // Booost: ice plates over a bright sea, its light beating at a resting heart rate. The ring is an
+  // activity ring, most of the way round.
   tech: {
     type: 3, second: '#8fd4ff', air: 0.75, airMix: 0.6,
     surface: { relief: 5, fine: 0.9, displace: 0.025, emit: 0.9, albedo: 0.3, saturation: 0.12, polish: 0.6 },
-    ring: { inner: 1.6, outer: 1.7, glow: 0.6 },
-    debris: { count: 5, color: '#8a8e9a' },
+    ring: { inner: 1.42, outer: 1.62, glow: 1, arc: 0.78 },
+    pulse: 0.45,
   },
-  // Mercadito (slug aceituna): green and olive country, mountains and dark valleys, ochre highlands, light cloud.
+  // Mercadito (slug aceituna): olive country, fields and ochre ranges, a green sea and real weather.
   organic: {
-    type: 4, second: '#c9a23a', air: 0.45, airMix: 0.0,
+    type: 4, second: '#c9a23a', air: 0.7, airMix: 0.0,
     surface: { relief: 8, fine: 0.8, displace: 0.04, emit: 0.18, albedo: 0.4, saturation: 0.9, polish: 0.12 },
-    clouds: { color: '#f1efe6', coverage: 0.5, scale: 2.6, opacity: 0.55 },
-    debris: { count: 6, color: '#9a8466' },
+    clouds: { color: '#f6f4ee' },
   },
-  // Votify: violet crystal in facets, its network of light glowing in some regions only.
+  // Votify: a violet world at night, every light a vote, gathered in cities.
   network: {
     type: 5, second: '#ff4fd0', air: 1.1, airMix: 0.25,
     surface: { relief: 3, fine: 0.4, displace: 0.015, emit: 1, albedo: 0.25, saturation: 0.9, polish: 0.7 },
   },
-  // Cielith: night blue, a great vortex, violet cloud regions, a faint aurora.
+  // Cielith: a night-blue giant with a great storm, an aurora round its pole and wide rings.
   celestial: {
-    type: 6, second: '#b9a6ff', air: 0.95, airMix: 0.6,
+    type: 6, second: '#b9a6ff', air: 0.8, airMix: 0.6,
     surface: { relief: 2, fine: 0.3, displace: 0.01, emit: 0.3, albedo: 0.3, saturation: 1, polish: 0.25 },
-    clouds: { color: '#8a6ad8', coverage: 0.4, scale: 2.2, opacity: 0.55, swirl: true },
-    // The vortex sits high on the globe, where the tilted axis keeps it in view most of the time.
+    ring: { inner: 1.38, outer: 2.15, glow: 0 },
     pole: [0.3, 0.9, 0.3],
+  },
+  // Ciclo: a world built level on level, with six moons on one loop: the six agents of /ciclo.
+  loop: {
+    type: 5, second: '#b8ffe6', air: 0.8, airMix: 0.2,
+    surface: { relief: 3, fine: 0.4, displace: 0.015, emit: 1, albedo: 0.25, saturation: 0.9, polish: 0.7 },
+    ring: { inner: 1.46, outer: 1.62, glow: 0.6 },
+    moons: 6,
+    clouds: { color: '#dffbef' },
+  },
+  // The undiscovered world: a warm dawn over land nobody has walked on.
+  unknown: {
+    type: 0, second: '#ffd9b0', air: 0.9, airMix: 0.4,
+    surface: { relief: 4, fine: 0.6, displace: 0, emit: 0.5, albedo: 0.6, saturation: 1, polish: 0.4 },
   },
 };
 
@@ -160,6 +179,7 @@ uniform float uType;
 uniform float uSeed;
 uniform float uHover;
 uniform float uDim;
+uniform float uLit;     // 0 a world in the dark, 1 all its light
 uniform float uOctaves;
 uniform vec3 uSun;
 uniform vec3 uKey;
@@ -176,6 +196,12 @@ uniform sampler2D uNormalMap;  // tangent-space normal, data
 uniform sampler2D uDataMap;    // R height, G roughness, B emissive mask, data
 uniform vec4 uSurface;  // relief, fine, emit, -
 uniform vec4 uSurface2; // saturation, polish, displace, albedo share
+uniform float uPulse;      // how much the surface's light beats
+uniform float uCloudTurn;  // how far the clouds have turned against the ground, in turns
+uniform float uCloudy;     // 1 when the colour map's alpha holds clouds
+uniform vec4 uCentre;      // the planet in view space: centre, radius
+uniform vec4 uRingPlane;   // the ring in view space: its normal; w: 1 when it casts a shadow
+uniform vec2 uRingSpan;    // its inner and outer radius, in planet radii
 varying vec3 vP;
 varying vec3 vView;
 varying vec3 vX;
@@ -226,7 +252,7 @@ void main() {
     // the surface gives off (encoded: half, gamma 2.2) with gloss in alpha.
     mapCoords(p);
     // Near the poles an equirectangular map fans out into rays: there the maps give their average.
-    float poleFade = smoothstep(0.8, 0.95, abs(p.y));
+    float poleFade = smoothstep(0.93, 0.995, abs(p.y));
     vec4 nr = tex(uNormalMap);
     vec3 nm = nr.xyz * 2.0 - 1.0;
     nObj = normalize(mix(T * nm.x - B * nm.y + p * nm.z, p, poleFade));
@@ -235,6 +261,19 @@ void main() {
     emit = pow(ed.rgb, vec3(2.2)) * 2.0 * (1.0 - poleFade);
     gloss = ed.a;
     shine = mix(90.0, 10.0, nr.a);
+    if (uPulse > 0.0) {
+      // Two beats close together, then a rest.
+      float t = fract(uTime * 0.95);
+      float beat = exp(-pow((t - 0.12) / 0.06, 2.0)) + 0.6 * exp(-pow((t - 0.36) / 0.08, 2.0));
+      emit *= 1.0 - uPulse * 0.5 + uPulse * beat;
+    }
+    if (uCloudy > 0.5) {
+      // The clouds' shadow: what stands between this point and the key light, a little towards it.
+      float du = dot(uKey, vX * T.x + vY * T.y + vZ * T.z) / max(length(p.xz), 0.2) / 6.2832;
+      float dv = dot(uKey, vX * B.x + vY * B.y + vZ * B.z) / 3.1416;
+      vec2 at = vec2(fract(suv.x - uCloudTurn + du * 0.05), clamp(suv.y + dv * 0.05, 0.0, 1.0));
+      albedo *= 1.0 - 0.55 * textureLod(uAlbedoMap, at, 1.5).a * (1.0 - poleFade);
+    }
   }
   vec3 n = normalize(vX * nObj.x + vY * nObj.y + vZ * nObj.z);
   vec3 n0 = normalize(vX * p.x + vY * p.y + vZ * p.z);
@@ -248,17 +287,28 @@ void main() {
   float sun = max(dot(n, uSun), 0.0) * shadow;
   // The key light that also models the Moon's relief keeps every planet readable during the eclipse.
   float key = max(dot(n, uKey), 0.0);
-  vec3 col = albedo * (0.05 + 0.7 * key + 0.85 * sun);
+  if (uRingPlane.w > 0.5) {
+    // The ring's shadow across the globe.
+    vec3 q = (vView - uCentre.xyz) / uCentre.w;
+    float t = -dot(q, uRingPlane.xyz) / dot(uKey, uRingPlane.xyz);
+    float across = (length(q + uKey * t) - uRingSpan.x) / (uRingSpan.y - uRingSpan.x);
+    if (t > 0.0) key *= 1.0 - 0.6 * smoothstep(0.0, 0.08, across) * smoothstep(1.0, 0.9, across);
+  }
+  vec3 col = albedo * (0.045 + 0.95 * key + 0.85 * sun);
   vec3 V = normalize(-vView);
   // Polished faces catch the key light: sharp and bright where the ground is smooth, broad and dim
   // where it is rough.
   col += mix(vec3(1.0), uLight, 0.5) * gloss * pow(max(dot(n, normalize(uKey + V)), 0.0), shine) * (shine + 8.0) / 60.0 * (0.4 + 0.6 * key);
-  col += emit;
+  // Its own light shows best on the night side.
+  col += emit * mix(1.0, 0.6, clamp(key + sun, 0.0, 1.0));
+
+  // An undiscovered world: the dawn comes round from the side of the key light.
+  col *= mix(0.006, 1.0, smoothstep(1.2 - 2.6 * uLit, 1.6 - 2.6 * uLit, dot(n0, uKey)));
 
   // A thin atmosphere: light caught at the edge, strongest towards the sun.
   float fres = pow(1.0 - max(dot(n0, V), 0.0), 3.0);
   float toward = 0.3 + 0.7 * max(dot(n0, uSun) + 0.35, 0.0);
-  col += uAir * fres * toward * (0.55 + 0.6 * uHover);
+  col += uAir * fres * toward * (0.55 + 0.6 * uHover) * mix(0.45, 1.0, uLit);
 
   col *= (1.0 + 0.35 * uHover) * mix(1.0, 0.32, uDim);
   float L = dot(col, vec3(0.2126, 0.7152, 0.0722));
@@ -281,6 +331,7 @@ const AIR_FRAG = /* glsl */ `
 uniform vec3 uColor;
 uniform vec3 uSun;
 uniform float uStrength;
+uniform float uLit;
 varying vec3 vN;
 varying vec3 vView;
 void main() {
@@ -291,12 +342,12 @@ void main() {
   vec2 s = uSun.xy;
   float side = length(s) > 0.05 ? 0.35 + 0.65 * max(dot(normalize(-vN.xy + 1e-5), normalize(s)), 0.0) : 0.7;
   // Additive: the alpha carries the light, so the canvas stays clear around the planet.
-  gl_FragColor = vec4(uColor, glow * side * uStrength);
+  gl_FragColor = vec4(uColor, glow * side * uStrength * mix(0.35, 1.0, uLit));
   #include <colorspace_fragment>
 }`;
 
 // A cloud layer just above the ground: its own sphere, so it sits apart from the surface and turns
-// a little faster than it.
+// a little faster than it. The cover is painted in the alpha of the planet's colour map.
 const CLOUD_VERT = /* glsl */ `
 varying vec3 vP;
 varying vec3 vN;
@@ -310,54 +361,40 @@ void main() {
 }`;
 const CLOUD_FRAG = /* glsl */ `
 uniform vec3 uColor;
-uniform float uCoverage;
-uniform float uScale;
-uniform float uOpacity;
-uniform float uSwirl;
-uniform vec3 uPole;
-uniform float uSeed;
-uniform float uTime;
+uniform sampler2D uMap;
 uniform float uDim;
 uniform vec3 uSun;
 uniform vec3 uKey;
 varying vec3 vP;
 varying vec3 vN;
 varying vec3 vView;
-float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float noise(vec3 x) {
-  vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-    mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-}
-float fbm(vec3 p) { float a = 0.5; float s = 0.0; for (int i = 0; i < 3; i++) { s += a * noise(p); p = p * 2.03 + 5.1; a *= 0.5; } return s; }
-vec3 turn(vec3 v, vec3 k, float a) { return v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1.0 - cos(a)); }
 void main() {
   vec3 p = normalize(vP);
-  // Celestial clouds wind round the vortex; others drift along the latitudes.
-  if (uSwirl > 0.5) p = turn(p, uPole, 3.0 * exp(-(1.0 - dot(p, uPole)) * 2.4));
-  vec3 q = vec3(p.x, p.y * 1.6, p.z) * uScale + uSeed + vec3(uTime * 0.008, 0.0, 0.0);
-  float c = fbm(q);
-  float a = smoothstep(uCoverage, uCoverage + 0.18, c) * uOpacity * mix(1.0, 0.4, uDim);
+  // Two longitude cuts, as on the ground: the derivatives come from whichever is smooth here.
+  float u = atan(p.z, -p.x) / 6.2832;
+  vec2 uv = vec2(fract(u), 1.0 - acos(clamp(p.y, -1.0, 1.0)) / 3.1416);
+  float u2 = fract(u + 0.5);
+  float du = fwidth(uv.x) > fwidth(u2) ? dFdx(u2) : dFdx(uv.x);
+  float dv = fwidth(uv.x) > fwidth(u2) ? dFdy(u2) : dFdy(uv.x);
+  float a = textureGrad(uMap, uv, vec2(du, dFdx(uv.y)), vec2(dv, dFdy(uv.y))).a * mix(1.0, 0.4, uDim);
+  a *= 1.0 - smoothstep(0.93, 0.995, abs(p.y));
   if (a < 0.01) discard;
   vec3 n = normalize(vN);
-  float light = 0.18 + 0.62 * max(dot(n, uKey), 0.0) + 0.45 * max(dot(n, uSun), 0.0);
+  float light = 0.05 + 0.85 * max(dot(n, uKey), 0.0) + 0.5 * max(dot(n, uSun), 0.0);
   // Thinner towards the limb, where the eye looks through less of the layer.
   a *= smoothstep(0.0, 0.35, dot(n, normalize(-vView)));
   gl_FragColor = vec4(uColor * light, a);
   #include <colorspace_fragment>
 }`;
 
-// Small rocks: a lumpy shape and plain stone, lit like the planets. Not the planet's own material.
-const ROCK_VERT = /* glsl */ `
+// Small moons, lit like the planets. All of a planet's moons are one instanced draw.
+const MOONS_VERT = /* glsl */ `
 varying vec3 vN;
-float h(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 void main() {
-  // All of a planet's rocks are one instanced draw: each instance has its own place, turn and size.
-  vec3 p = position * (0.78 + 0.4 * h(floor(position * 3.0) + instanceMatrix[3].xyz));
   vN = normalize(normalMatrix * mat3(instanceMatrix) * normal);
-  gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
 }`;
-const ROCK_FRAG = /* glsl */ `
+const MOONS_FRAG = /* glsl */ `
 uniform vec3 uColor;
 uniform vec3 uSun;
 uniform vec3 uKey;
@@ -372,9 +409,11 @@ void main() {
 
 const RING_VERT = /* glsl */ `
 varying float vR;
+varying vec2 vFlat;
 varying vec3 vView;
 void main() {
   vR = length(position.xy);
+  vFlat = position.xy;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   vView = mv.xyz;
   gl_Position = projectionMatrix * mv;
@@ -388,7 +427,12 @@ uniform float uIn;
 uniform float uOut;
 uniform float uGlow;
 uniform vec3 uTint;
+uniform float uArc;
+uniform vec3 uKey;
+uniform vec4 uCentre;
 varying float vR;
+varying vec3 vView;
+varying vec2 vFlat;
 float h(float x) { return fract(sin(x * 91.7 + uSeed) * 43758.5453); }
 float n1(float x) { float i = floor(x); float f = fract(x); return mix(h(i), h(i + 1.0), f * f * (3.0 - 2.0 * f)); }
 void main() {
@@ -396,15 +440,48 @@ void main() {
   float bands = 0.25 + 0.75 * n1(t * 34.0) * n1(t * 9.0 + 4.0);
   float edge = smoothstep(0.0, 0.08, t) * smoothstep(1.0, 0.86, t);
   float gap = 1.0 - 0.85 * smoothstep(0.02, 0.0, abs(t - 0.62));
-  float a = bands * edge * gap * 0.55 * mix(1.0, 0.35, uDim);
-  vec3 col = mix(uBase, uLight, n1(t * 21.0)) * 0.75;
+  float a = (0.2 + 0.8 * bands) * edge * gap * 0.85 * mix(1.0, 0.35, uDim);
+  // The planet's shadow falls across the ring behind it.
+  vec3 q = (vView - uCentre.xyz) / uCentre.w;
+  float along = dot(q, uKey);
+  float shade = along < 0.0 ? smoothstep(0.92, 1.04, length(q - uKey * along)) : 1.0;
+  vec3 col = mix(uBase, uLight, n1(t * 21.0)) * mix(0.1, 0.95, shade);
   if (uGlow > 0.0) {
     // A fine ring of light: a bright thread with a soft skirt.
     float c = abs(t - 0.5) * 2.0;
-    a = (exp(-c * c * 60.0) * 0.9 + exp(-c * c * 6.0) * 0.12) * uGlow * mix(1.0, 0.35, uDim);
+    a = (exp(-c * c * 90.0) * 0.9 + exp(-c * c * 7.0) * 0.16) * uGlow * mix(1.0, 0.35, uDim);
     col = mix(uTint, vec3(1.0), exp(-c * c * 40.0) * 0.6);
+    // An unfinished ring: the rest of the way round is a faint track.
+    float turn = atan(vFlat.y, vFlat.x) / 6.2832 + 0.5;
+    a *= mix(0.16, 1.0, smoothstep(uArc + 0.004, uArc - 0.004, turn));
   }
   gl_FragColor = vec4(col, a);
+  #include <colorspace_fragment>
+}`;
+
+// The orbit itself: a hair-thin circle in the planet's colour, brighter just behind the planet, like a wake.
+const PATH_VERT = /* glsl */ `
+varying vec2 vFlat;
+void main() {
+  vFlat = position.xy;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const PATH_FRAG = /* glsl */ `
+uniform vec3 uColor;
+uniform float uAt;
+uniform float uOn;
+uniform float uDrawn; // how much of the circle has been traced, 0..1
+uniform float uDash;  // 1: an orbit that is only a plan
+varying vec2 vFlat;
+void main() {
+  // The same thickness on screen whatever the distance, with a soft edge.
+  float r = length(vFlat);
+  float line = 1.0 - smoothstep(0.35, 1.25, abs(r - 1.0) / max(fwidth(r), 1e-5));
+  float behind = fract((uAt - atan(-vFlat.y, vFlat.x)) / 6.2832);
+  float a = line * (0.2 + 0.7 * exp(-behind * 5.0)) * uOn * smoothstep(uDrawn, uDrawn - 0.03, behind * 0.97);
+  a *= mix(1.0, smoothstep(0.35, 0.5, abs(fract(behind * 72.0) - 0.5) * 2.0), uDash);
+  if (a < 0.004) discard;
+  gl_FragColor = vec4(uColor, a);
   #include <colorspace_fragment>
 }`;
 
@@ -427,8 +504,9 @@ interface Body {
   air: Mesh<SphereGeometry, ShaderMaterial>;
   ring: Mesh<RingGeometry, ShaderMaterial> | null;
   clouds: Mesh<SphereGeometry, ShaderMaterial> | null;
-  debris: Object3D | null;
-  rockMaterial: ShaderMaterial | null;
+  moons: Object3D | null;
+  path: Mesh<RingGeometry, ShaderMaterial>;
+  moonsMaterial: ShaderMaterial | null;
   /** Removed from the system: anything still loading for it is thrown away when it arrives. */
   gone: boolean;
   /** The project's texture set: not asked for, waiting for the orbit to open, loading, or in use. */
@@ -441,9 +519,9 @@ interface Body {
   abort: AbortController | null;
   size: number;
   /** Orbit, in Moon radii and radians. */
-  orbit: { a: number; e: number; incl: number; node: number; angle: number; speed: number; spin: number };
+  orbit: { a: number; e: number; incl: number; node: number; angle: number; off: number; spin: number };
   /** Animated values, written by tweens and read every frame. */
-  live: { a: number; presence: number; hover: number; dim: number };
+  live: { a: number; presence: number; hover: number; dim: number; lit: number };
   shown: boolean;
   world: Vector3;
 }
@@ -472,17 +550,23 @@ async function whyNot(url: string): Promise<string> {
   }
 }
 
-const SLOT0 = 2.7;
-const SLOT_STEP = 1.45;
+const SLOT0 = 2.35;
+const SLOT_STEP = 0.62;
 
 export class PlanetSystem {
   readonly group = new Group();
   private bodies: Body[] = [];
   private sphere: SphereGeometry;
-  private rock = new IcosahedronGeometry(1, 1);
+  private moonlet = new SphereGeometry(1, 20, 14);
+  private circle = new RingGeometry(0.97, 1.03, 192, 1);
+  /** A finer sphere for a planet seen as a horizon, where the facets of the usual one would show. */
+  private smooth: SphereGeometry | null = null;
+  private moonAt = new Vector3();
+  private moonRadius = 1;
   private time = { value: 0 };
   private octaves: number;
   private lastProgress = -1;
+  private pace = 1;
   private hovered: string | null = null;
   private focused: string | null = null;
   private moonView = new Vector4();
@@ -526,10 +610,17 @@ export class PlanetSystem {
     for (const def of defs) {
       const old = this.bodies.find((b) => b.def.id === def.id);
       if (old) { old.def = def; continue; }
-      this.bodies.push(this.make(def, defs.length));
+      this.bodies.push(this.make(def));
     }
     this.bodies.sort((a, b) => a.def.rank - b.def.rank);
+    // Spread around the Moon, each a little off an even share.
+    this.bodies.forEach((b, i) => { b.orbit.angle = (i / this.bodies.length) * Math.PI * 2 + b.orbit.off + 0.4; });
     this.layout(false);
+  }
+
+  /** Have this planet, whatever else is here: a project page opened on its own needs only its own. */
+  ensure(def: PlanetDef) {
+    if (!this.bodies.some((b) => b.def.id === def.id)) this.bodies.push(this.make(def));
   }
 
   // ---- Texture sets: streamed by priority ----
@@ -600,7 +691,8 @@ export class PlanetSystem {
       if (!res.ok) throw new Error(String(res.status));
       return createImageBitmap(await res.blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     };
-    const results = await Promise.allSettled(urls.map(decode));
+    // One more try for a file the network dropped: without it the planet would stay bare all visit.
+    const results = await Promise.allSettled(urls.map((url) => decode(url).catch((e) => { if (abort.signal.aborted) throw e; return decode(url); })));
     const bitmaps = results.map((r) => (r.status === 'fulfilled' ? r.value : null));
     const stale = b.gone || abort.signal.aborted || b.abort !== abort;
     if (b.abort === abort) b.abort = null;
@@ -652,6 +744,7 @@ export class PlanetSystem {
     const u = b.body.material.uniforms;
     [u.uAlbedoMap.value, u.uNormalMap.value, u.uDataMap.value] = job.maps;
     u.uMaps.value = 1;
+    if (b.clouds) { b.clouds.visible = true; u.uCloudy.value = 1; }
     old.forEach((t) => { (t.image as ImageBitmap).close?.(); t.dispose(); });
     b.res = job.width;
     if (b.fetching === job.width) b.fetching = 0;
@@ -676,6 +769,12 @@ export class PlanetSystem {
     for (const b of this.bodies) gsap.to(b.live, { dim: id && b.def.id !== id ? 1 : 0, duration: 1.1, ease: 'power2.inOut', overwrite: 'auto' });
   }
 
+  /** Someone has reached the undiscovered planet: day breaks on it, for the rest of the visit. */
+  discover() {
+    const b = this.bodies.find((x) => x.def.id === NEXT);
+    if (b) gsap.to(b.live, { lit: 1, duration: 2.2, ease: 'power1.inOut' });
+  }
+
   /** World position and radius of a planet, for the camera. */
   where(id: string): { at: Vector3; radius: number } | null {
     const b = this.bodies.find((x) => x.def.id === id);
@@ -695,10 +794,10 @@ export class PlanetSystem {
 
   /** Space between orbits: it narrows as projects are added, so a long list still fits the frame. */
   private get step() {
-    return Math.min(SLOT_STEP, Math.max(0.72, 6.5 / Math.max(1, this.bodies.length)));
+    return Math.min(SLOT_STEP, Math.max(0.3, 3.1 / Math.max(1, this.bodies.length)));
   }
 
-  private make(def: PlanetDef, count: number): Body {
+  private make(def: PlanetDef): Body {
     const rnd = seeded(def.id);
     const accent = new Color(def.accent);
     // Each project's colour, pulled a little towards the violet of the site.
@@ -712,7 +811,7 @@ export class PlanetSystem {
     // Planets without a designed look: banded giants get a wide ring of their own colours.
     const ringConfig = look ? look.ring : type === 1 ? { inner: 1.4, outer: 2.25, glow: 0 } : undefined;
     const size = def.size
-      ? (def.size === 'medium-large' ? 0.5 : 0.42)
+      ? (def.size === 'medium-large' ? 0.48 : 0.42)
       : (def.featured ? 0.5 - 0.045 * Math.min(def.rank, 4) : 0.3) * (0.92 + 0.16 * rnd());
     const second = new Color(def.accent2 ?? look?.second ?? '#bda5ec');
     // The halo: the planet's colour, leaning to its second colour where the look asks for it.
@@ -736,6 +835,7 @@ export class PlanetSystem {
         uSeed: { value: rnd() * 40 },
         uHover: { value: 0 },
         uDim: { value: 0 },
+        uLit: { value: 1 },
         uOctaves: { value: this.octaves },
         uSun: { value: new Vector3(0, 0, 1) },
         uKey: { value: new Vector3(-0.62, 0.5, 0.6).normalize() },
@@ -751,12 +851,18 @@ export class PlanetSystem {
         uDataMap: { value: this.blankData },
         uSurface: { value: new Vector4(sf.relief, sf.fine, sf.emit, 0) },
         uSurface2: { value: new Vector4(sf.saturation, sf.polish, 0, sf.albedo) },
+        uPulse: { value: look?.pulse ?? 0 },
+        uCloudTurn: { value: 0 },
+        uCloudy: { value: 0 },
+        uCentre: { value: new Vector4(0, 0, 0, 1) },
+        uRingPlane: { value: new Vector4(0, 1, 0, ringConfig && !ringConfig.glow ? 1 : 0) },
+        uRingSpan: { value: new Vector2(ringConfig?.inner ?? 0, ringConfig?.outer ?? 1) },
       },
     }));
     const air = new Mesh(this.sphere, new ShaderMaterial({
       vertexShader: AIR_VERT,
       fragmentShader: AIR_FRAG,
-      uniforms: { uColor: body.material.uniforms.uAir, uSun: body.material.uniforms.uSun, uStrength: { value: look?.air ?? 0.9 } },
+      uniforms: { uColor: body.material.uniforms.uAir, uSun: body.material.uniforms.uSun, uStrength: { value: look?.air ?? 0.9 }, uLit: body.material.uniforms.uLit },
       side: BackSide,
       transparent: true,
       depthWrite: false,
@@ -777,7 +883,7 @@ export class PlanetSystem {
       ring = new Mesh(new RingGeometry(inner, outer, 128, 1), new ShaderMaterial({
         vertexShader: RING_VERT,
         fragmentShader: RING_FRAG,
-        uniforms: { uBase: body.material.uniforms.uBase, uLight: body.material.uniforms.uLight, uSeed: { value: rnd() * 10 }, uDim: body.material.uniforms.uDim, uIn: { value: inner }, uOut: { value: outer }, uGlow: { value: glow }, uTint: body.material.uniforms.uSecond },
+        uniforms: { uBase: body.material.uniforms.uBase, uLight: body.material.uniforms.uLight, uSeed: { value: rnd() * 10 }, uDim: body.material.uniforms.uDim, uIn: { value: inner }, uOut: { value: outer }, uGlow: { value: glow }, uTint: body.material.uniforms.uSecond, uArc: { value: ringConfig.arc ?? 2 }, uKey: body.material.uniforms.uKey, uCentre: body.material.uniforms.uCentre },
         side: DoubleSide,
         transparent: true,
         depthWrite: false,
@@ -789,20 +895,13 @@ export class PlanetSystem {
 
     let clouds: Body['clouds'] = null;
     // Low-end devices skip the secondary layers: the planet itself keeps its identity.
-    if (look?.clouds && this.quality === 'high') {
-      const c = look.clouds;
+    if (look?.clouds && def.textures && this.quality !== 'low') {
       clouds = new Mesh(this.sphere, new ShaderMaterial({
         vertexShader: CLOUD_VERT,
         fragmentShader: CLOUD_FRAG,
         uniforms: {
-          uColor: { value: new Color(c.color).convertSRGBToLinear() },
-          uCoverage: { value: c.coverage },
-          uScale: { value: c.scale },
-          uOpacity: { value: c.opacity },
-          uSwirl: { value: c.swirl ? 1 : 0 },
-          uPole: body.material.uniforms.uPole,
-          uSeed: { value: rnd() * 20 },
-          uTime: this.time,
+          uColor: { value: new Color(look.clouds.color).convertSRGBToLinear() },
+          uMap: body.material.uniforms.uAlbedoMap,
           uDim: body.material.uniforms.uDim,
           uSun: body.material.uniforms.uSun,
           uKey: body.material.uniforms.uKey,
@@ -810,37 +909,43 @@ export class PlanetSystem {
         transparent: true,
         depthWrite: false,
       }));
-      clouds.scale.setScalar(1.035);
+      clouds.scale.setScalar(1.018);
+      // Nothing to show until the maps are in.
+      clouds.visible = false;
       axis.add(clouds);
     }
 
-    let debris: Object3D | null = null;
-    let rockMaterial: ShaderMaterial | null = null;
-    if (look?.debris && this.quality === 'high') {
-      rockMaterial = new ShaderMaterial({
-        vertexShader: ROCK_VERT,
-        fragmentShader: ROCK_FRAG,
-        uniforms: { uColor: { value: new Color(look.debris.color).convertSRGBToLinear() }, uSun: body.material.uniforms.uSun, uKey: body.material.uniforms.uKey, uDim: body.material.uniforms.uDim },
+    let moons: Object3D | null = null;
+    let moonsMaterial: ShaderMaterial | null = null;
+    if (look?.moons && ringConfig) {
+      moonsMaterial = new ShaderMaterial({
+        vertexShader: MOONS_VERT,
+        fragmentShader: MOONS_FRAG,
+        uniforms: { uColor: body.material.uniforms.uSecond, uSun: body.material.uniforms.uSun, uKey: body.material.uniforms.uKey, uDim: body.material.uniforms.uDim },
       });
-      debris = new Object3D();
-      debris.rotation.set(0.5, 0, 0.25);
-      const rocks = new InstancedMesh(this.rock, rockMaterial, look.debris.count);
+      const moonlets = new InstancedMesh(this.moonlet, moonsMaterial, look.moons);
       const place = new Object3D();
-      for (let i = 0; i < look.debris.count; i++) {
-        const a = (i / look.debris.count) * Math.PI * 2 + rnd() * 0.8;
-        const r = 1.35 + rnd() * 0.4;
-        place.position.set(Math.cos(a) * r, (rnd() - 0.5) * 0.25, Math.sin(a) * r);
-        place.scale.set(0.025 + rnd() * 0.03, 0.02 + rnd() * 0.02, 0.025 + rnd() * 0.025);
-        place.rotation.set(rnd() * 6, rnd() * 6, rnd() * 6);
+      place.scale.setScalar(0.085);
+      for (let i = 0; i < look.moons; i++) {
+        const a = (i / look.moons) * Math.PI * 2;
+        const r = (ringConfig.inner + ringConfig.outer) / 2;
+        place.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
         place.updateMatrix();
-        rocks.setMatrixAt(i, place.matrix);
+        moonlets.setMatrixAt(i, place.matrix);
       }
-      // The rocks' bounds are not the base shape's: never cull them on that.
-      rocks.frustumCulled = false;
-      debris.add(rocks);
-      holder.add(debris);
+      moonlets.frustumCulled = false;
+      axis.add(moonlets);
+      moons = moonlets;
     }
-    this.group.add(holder);
+    const path = new Mesh(this.circle, new ShaderMaterial({
+      vertexShader: PATH_VERT,
+      fragmentShader: PATH_FRAG,
+      uniforms: { uColor: { value: accent.clone().lerp(WHITE, 0.35).convertSRGBToLinear() }, uAt: { value: 0 }, uOn: { value: 0 }, uDrawn: { value: 0 }, uDash: { value: 0 } },
+      side: DoubleSide,
+      transparent: true,
+      depthWrite: false,
+    }));
+    this.group.add(holder, path);
 
     return {
       def,
@@ -849,8 +954,9 @@ export class PlanetSystem {
       air,
       ring,
       clouds,
-      debris,
-      rockMaterial,
+      moons,
+      path,
+      moonsMaterial,
       gone: false,
       maps: def.textures ? 'wanted' : 'none',
       textures: [],
@@ -863,13 +969,12 @@ export class PlanetSystem {
         // Circles centred on the Moon. (The draw is still taken, so the other values stay as they were.)
         e: rnd() * 0,
         incl: (rnd() - 0.5) * 0.24,
-        node: rnd() * Math.PI * 2,
-        // Start spread around the Moon, each a little off an even share.
-        angle: (def.rank / Math.max(1, count)) * Math.PI * 2 + rnd() * 0.35 + 0.4,
-        speed: 0.92 + 0.16 * rnd(),
+        node: 0,
+        angle: 0,
+        off: rnd() * 0.12,
         spin: (0.06 + 0.08 * rnd()) * (rnd() > 0.2 ? 1 : -1),
       },
-      live: { a: SLOT0, presence: 1, hover: 0, dim: 0 },
+      live: { a: SLOT0, presence: 1, hover: 0, dim: 0, lit: def.id === NEXT ? 0 : 1 },
       shown: true,
       world: new Vector3(),
     };
@@ -897,9 +1002,10 @@ export class PlanetSystem {
     b.textures.forEach((t) => { (t.image as ImageBitmap).close?.(); t.dispose(); });
     b.textures = [];
     b.clouds?.material.dispose();
-    b.rockMaterial?.dispose();
+    b.moonsMaterial?.dispose();
     gsap.killTweensOf(b.live);
-    this.group.remove(b.holder);
+    this.group.remove(b.holder, b.path);
+    b.path.material.dispose();
     b.body.material.dispose();
     b.air.material.dispose();
     if (b.ring) { b.ring.geometry.dispose(); b.ring.material.dispose(); }
@@ -908,60 +1014,129 @@ export class PlanetSystem {
   /**
    * One frame. `weight` is how much of the orbit is on (0 outside the section), `progress` the
    * scroll through it. `sun` is the sun direction in view space; the Moon's place and size are given
-   * in world space and its centre is turned into view space for the shadow.
+   * in world space and its centre is turned into view space for the shadow. `reveal` is how far the
+   * system has opened, 0..1. `sky`: outside the section, one planet seen as a horizon.
    */
-  update(o: { dt: number; weight: number; progress: number; moon: Vector3; moonRadius: number; turn: number }) {
+  update(o: { dt: number; weight: number; progress: number; moon: Vector3; moonRadius: number; turn: number; reveal: number; sky: { id: string; at: Vector3; radius: number } | null }) {
     const on = o.weight > 0.001 && this.bodies.length > 0;
-    this.group.visible = on;
+    this.group.visible = on || !!o.sky;
+    this.moonAt.copy(o.moon);
+    this.moonRadius = o.moonRadius;
     if (this.lastProgress < 0) this.lastProgress = o.progress;
     const scrolled = o.progress - this.lastProgress;
     this.lastProgress = o.progress;
     // Uploads happen on any frame, so they are done before the orbit is reached.
     this.uploadOne();
-    if (!on) return;
+    if (!this.group.visible) return;
     this.time.value += o.dt;
+    if (!on) { this.horizon(o.sky!, o.dt); return; }
     this.group.position.copy(o.moon);
     this.group.rotation.y = o.turn;
     this.group.scale.setScalar(o.moonRadius);
     this.group.updateMatrixWorld();
 
+    // A planet under the pointer does not run away from it.
+    this.pace += ((this.hovered ? 0.1 : 1) - this.pace) * Math.min(1, o.dt * 5);
     this.bodies.forEach((b, i) => {
       const k = b.orbit;
-      const a = b.live.a;
-      // Kepler-like: outer planets go round more slowly. The scroll also carries them along.
-      k.angle += (0.24 * Math.pow(SLOT0 / a, 0.6) * k.speed) * o.dt + scrolled * 0.35 * Math.pow(SLOT0 / a, 0.5);
+      this.dress(b, false);
+      // They fly in from the dark one after the other, and each traces its orbit once it is there.
+      const turn = (o.reveal - 0.26 - (0.42 * i) / Math.max(1, this.bodies.length - 1)) / 0.3;
+      const inwards = 1 - Math.pow(1 - Math.min(1, Math.max(0, turn)), 3);
+      const a = b.live.a * (1 + 1.1 * (1 - inwards));
+      // All go round at one pace, so they stay evenly spread: no planet covers another and the names
+      // never pile up. The scroll also carries them along.
+      k.angle += 0.11 * this.pace * o.dt + scrolled * 0.35;
       // Crowded systems get rounder orbits, so neighbours do not cross.
       const e = k.e * (this.step / SLOT_STEP);
-      const r = (a * (1 - e * e)) / (1 + e * Math.cos(k.angle));
-      this.tmp.set(Math.cos(k.angle) * r, 0, Math.sin(k.angle) * r);
+      const at = k.angle - 1.3 * (1 - inwards);
+      const r = (a * (1 - e * e)) / (1 + e * Math.cos(at));
+      this.tmp.set(Math.cos(at) * r, 0, Math.sin(at) * r);
       // Tilt the orbit's plane, then turn it about the vertical.
       const y = -this.tmp.z * Math.sin(k.incl);
       const z = this.tmp.z * Math.cos(k.incl);
       const cn = Math.cos(k.node);
       const sn = Math.sin(k.node);
       b.holder.position.set(this.tmp.x * cn + z * sn, y, -this.tmp.x * sn + z * cn);
-      // They come in one after the other as the section opens.
-      const enter = Math.min(1, Math.max(0, (o.weight - 0.12 * i) / 0.55));
-      const s = b.size * b.live.presence * enter * enter * (3 - 2 * enter) * (1 + 0.06 * b.live.hover);
+      // …and leave one after the other as the section closes.
+      const enter = Math.min(1, Math.max(0, (o.weight - (0.5 * i) / this.bodies.length) / 0.5));
+      const s = b.size * b.live.presence * enter * enter * (3 - 2 * enter) * Math.min(1, inwards * 2.5) * (1 + 0.06 * b.live.hover);
       b.holder.scale.setScalar(Math.max(s, 1e-4));
+      b.path.scale.setScalar(b.live.a);
+      b.path.rotation.x = k.incl - Math.PI / 2;
+      b.path.material.uniforms.uAt.value = k.angle;
+      b.path.material.uniforms.uDrawn.value = Math.min(1, Math.max(0, turn - 0.35) / 0.8) * 1.04;
+      b.path.material.uniforms.uDash.value = 1 - b.live.lit;
+      b.path.material.uniforms.uOn.value = enter * b.live.presence * (1 + 0.5 * b.live.hover) * (1 - 0.6 * b.live.dim);
       b.holder.visible = s > 0.002;
       b.body.rotation.y += k.spin * o.dt;
-      if (b.debris) b.debris.rotation.y += 0.22 * o.dt;
+      if (b.moons) b.moons.rotation.y += 0.22 * o.dt;
       if (b.clouds) b.clouds.rotation.y += k.spin * 0.35 * o.dt;
       const u = b.body.material.uniforms;
+      if (b.clouds) u.uCloudTurn.value = (b.clouds.rotation.y - b.body.rotation.y) / (Math.PI * 2);
       u.uHover.value = b.live.hover;
       u.uDim.value = b.live.dim;
+      // Under the pointer, the first light shows on the undiscovered planet.
+      u.uLit.value = Math.max(b.live.lit, 0.3 * b.live.hover);
       b.holder.getWorldPosition(b.world);
     });
+  }
+
+  /** One planet as the ground of a project page: only its globe and its air, lying on its side so that the
+   *  land comes towards the visitor as it turns (and its poles stay out of sight). */
+  private horizon(sky: { id: string; at: Vector3; radius: number }, dt: number) {
+    this.group.position.set(0, 0, 0);
+    this.group.rotation.y = 0;
+    this.group.scale.setScalar(1);
+    for (const b of this.bodies) {
+      b.path.visible = false;
+      b.holder.visible = b.def.id === sky.id;
+      if (!b.holder.visible) continue;
+      this.dress(b, true);
+      b.holder.position.copy(sky.at);
+      b.holder.scale.setScalar(sky.radius);
+      b.body.rotation.y += 0.016 * dt;
+      const u = b.body.material.uniforms;
+      if (b.clouds) {
+        b.clouds.rotation.y += 0.022 * dt;
+        u.uCloudTurn.value = (b.clouds.rotation.y - b.body.rotation.y) / (Math.PI * 2);
+      }
+      u.uHover.value = 0;
+      u.uDim.value = 0.35; // text may lie over it
+      this.group.updateMatrixWorld();
+      b.holder.getWorldPosition(b.world);
+    }
+  }
+
+  /** The parts a planet shows on its orbit, or as a horizon. */
+  private dress(b: Body, ground: boolean) {
+    if (!ground) b.path.visible = true;
+    const g = ground ? (this.smooth ??= new SphereGeometry(1, 160, 110)) : this.sphere;
+    if (b.body.geometry === g) return;
+    b.body.geometry = b.air.geometry = g;
+    if (b.clouds) b.clouds.geometry = g;
+    if (b.ring) b.ring.visible = !ground;
+    if (b.moons) b.moons.visible = !ground;
+    b.holder.rotation.z = ground ? -1.35 : 0;
   }
 
   /** Once the camera is placed: the sun and the Moon's shadow, in view space. */
   light(camera: PerspectiveCamera, sun: Vector3) {
     if (!this.group.visible) return;
-    const m = this.group.position;
+    const m = this.moonAt;
     this.moonView.set(m.x, m.y, m.z, 1).applyMatrix4(camera.matrixWorldInverse);
-    this.moonView.w = this.group.scale.x;
-    for (const b of this.bodies) (b.body.material.uniforms.uSun.value as Vector3).copy(sun);
+    this.moonView.w = this.moonRadius;
+    for (const b of this.bodies) {
+      const u = b.body.material.uniforms;
+      (u.uSun.value as Vector3).copy(sun);
+      if (!b.ring) continue;
+      const at = this.tmp.copy(b.world).applyMatrix4(camera.matrixWorldInverse);
+      (u.uCentre.value as Vector4).set(at.x, at.y, at.z, b.holder.scale.x * this.group.scale.x);
+      // The ring lies in its own xy plane: its z axis is the normal.
+      const n = this.tmp.setFromMatrixColumn(b.ring.matrixWorld, 2).transformDirection(camera.matrixWorldInverse);
+      const plane = u.uRingPlane.value as Vector4;
+      plane.set(n.x, n.y, n.z, plane.w);
+    }
   }
 
   /** Where every planet is on screen (CSS pixels), and whether the Moon hides it. */
@@ -1009,7 +1184,9 @@ export class PlanetSystem {
     for (const b of this.bodies) this.drop(b);
     this.bodies = [];
     this.sphere.dispose();
-    this.rock.dispose();
+    this.moonlet.dispose();
+    this.circle.dispose();
+    this.smooth?.dispose();
     this.blankColour.dispose();
     this.blankData.dispose();
   }
