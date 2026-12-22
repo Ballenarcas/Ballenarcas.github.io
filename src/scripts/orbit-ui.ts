@@ -2,15 +2,7 @@
 // the project panel and Escape. It never moves the camera itself: it asks the scene,
 // whose single director owns the camera.
 import type { MoonScene, OrbitState } from './space/scene';
-import { NEXT, type Look, type PlanetDef } from './space/planets';
-
-/** What the page does when the visitor leaves the orbit through a planet. */
-interface Ways {
-  /** Fall to the open planet and land on its project's page. */
-  land: (href: string) => void;
-  /** Go to a place of this page. */
-  go: (id: string) => void;
-}
+import type { Look, PlanetDef } from './space/planets';
 
 /** A planet as its element describes it: a label of the orbit, or the head of a project page. */
 export const planetOf = (el: HTMLElement, rank: number): PlanetDef => ({
@@ -24,7 +16,8 @@ export const planetOf = (el: HTMLElement, rank: number): PlanetDef => ({
   textures: el.dataset.textures === 'true',
 });
 
-export function orbitUi(scene: MoonScene, ways: Ways): () => void {
+/** `land`: fall to the open planet and land on its project's page. */
+export function orbitUi(scene: MoonScene, land: (href: string) => void): () => void {
   const stage = document.querySelector<HTMLElement>('[data-orbit-stage]');
   const panel = document.querySelector<HTMLElement>('[data-orbit-panel]');
   if (!stage || !panel) {
@@ -40,8 +33,6 @@ export function orbitUi(scene: MoonScene, ways: Ways): () => void {
   let openTimer = 0;
 
   const defs = labels.map(planetOf);
-  /** The planets with a project behind them: the arrows go through these only. */
-  const projects = defs.filter((d) => d.id !== NEXT);
   // Half the width of each name, to keep the long ones inside the screen.
   const half = new Map(labels.map((b) => [b, (b.querySelector('span')?.offsetWidth ?? 0) / 2]));
   scene.setPlanets(defs);
@@ -60,11 +51,9 @@ export function orbitUi(scene: MoonScene, ways: Ways): () => void {
     current = id;
     scene.focus(id);
     stage.classList.toggle('is-focus', !!id);
-    // The scene rail steps aside while an expedition is open: the panel takes that side.
-    document.documentElement.classList.toggle('orbit-open', !!id);
-    labels.forEach((b) => { if (b.hasAttribute('aria-controls')) b.setAttribute('aria-expanded', String(b.dataset.planet === id)); });
+    labels.forEach((b) => b.setAttribute('aria-expanded', String(b.dataset.planet === id)));
     clearTimeout(openTimer);
-    if (id && id !== NEXT) {
+    if (id) {
       if (!was) returnTo = from ?? byId.get(id) ?? null;
       panel.classList.remove('open');
       panel.hidden = false;
@@ -87,14 +76,6 @@ export function orbitUi(scene: MoonScene, ways: Ways): () => void {
       if (returnTo && lost && !returnTo.hidden) returnTo.focus({ preventScroll: true });
       returnTo = null;
     }
-  };
-
-  /** The undiscovered planet: day breaks on it, and the way there is a message. */
-  const discover = () => {
-    if (current === NEXT) return;
-    select(NEXT);
-    scene.discover();
-    openTimer = window.setTimeout(() => ways.go('contact'), 2300);
   };
 
   // Labels follow their planets. A planet behind the Moon cannot be picked until it comes out.
@@ -124,8 +105,7 @@ export function orbitUi(scene: MoonScene, ways: Ways): () => void {
     const b = e.currentTarget as HTMLButtonElement;
     if (b.classList.contains('is-off')) return;
     const id = b.dataset.planet!;
-    if (id === NEXT) discover();
-    else select(current === id ? null : id, b);
+    select(current === id ? null : id, b);
   };
   const onEnter = (e: Event) => scene.hover((e.currentTarget as HTMLElement).dataset.planet ?? null);
   const onLeave = () => scene.hover(null);
@@ -142,8 +122,7 @@ export function orbitUi(scene: MoonScene, ways: Ways): () => void {
   const onSky = (e: MouseEvent) => {
     if (e.target !== sky) return;
     const id = scene.pick(e.clientX, e.clientY, 28);
-    if (id === NEXT) discover();
-    else if (id) select(id);
+    if (id) select(id);
     else if (current) select(null);
   };
   const onSkyMove = (e: PointerEvent) => {
@@ -157,8 +136,8 @@ export function orbitUi(scene: MoonScene, ways: Ways): () => void {
   close?.addEventListener('click', () => select(null));
   // From one project to the next without going back to the orbit: the buttons or the arrow keys.
   const step = (by: number) => {
-    const i = projects.findIndex((d) => d.id === current);
-    if (i >= 0) select(projects[(i + by + projects.length) % projects.length].id);
+    const i = defs.findIndex((d) => d.id === current);
+    if (i >= 0) select(defs[(i + by + defs.length) % defs.length].id);
   };
   panel.querySelectorAll<HTMLButtonElement>('[data-orbit-step]').forEach((b) => b.addEventListener('click', () => step(Number(b.dataset.orbitStep))));
   // The way to a project's own page is a fall to its planet. A click for a new tab stays a plain link.
@@ -166,7 +145,7 @@ export function orbitUi(scene: MoonScene, ways: Ways): () => void {
     const a = (e.target as Element).closest<HTMLAnchorElement>('a[href]');
     if (!a || a.origin !== location.origin || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    ways.land(a.href);
+    land(a.href);
   });
   const onKey = (e: KeyboardEvent) => {
     if (!current || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -183,7 +162,6 @@ export function orbitUi(scene: MoonScene, ways: Ways): () => void {
     document.removeEventListener('keydown', onKey);
     scene.onOrbit = null;
     scene.hover(null);
-    document.documentElement.classList.remove('orbit-open');
     // The camera flies back to the Moon while the next page comes in.
     scene.focus(null);
   };

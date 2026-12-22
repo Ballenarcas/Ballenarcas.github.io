@@ -106,8 +106,8 @@ button.link { background: none; border: 0; cursor: pointer; }
 .page { position: relative; z-index: 1; overflow-x: clip; transition: opacity 0.9s ease; }
 
 /* The opening eclipse of the first visit: the sky alone, in the dark, until the flash. */
-.space::before, .nav, .rail { transition: opacity 1.4s ease; }
-.opening .space::before, .opening .space::after, .opening .nav, .opening .rail { opacity: 0; }
+.space::before, .nav { transition: opacity 1.4s ease; }
+.opening .space::before, .opening .space::after, .opening .nav { opacity: 0; }
 .opening .space canvas:not(.comet) { transition-duration: 0.2s; }
 .opening .hero h1 span, .opening .hero .rise { animation-play-state: paused !important; }
 
@@ -119,7 +119,7 @@ button.link { background: none; border: 0; cursor: pointer; }
 .falling .veil { opacity: 1; transition: opacity 0.6s ease-in 0.85s; }
 .falling .page { opacity: 0; pointer-events: none; transition: opacity 0.45s ease; }
 
-/* ---------- Fixed instruments: navigation and scene rail ---------- */
+/* ---------- Navigation ---------- */
 .nav { position: fixed; inset: 0 0 auto 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 18px var(--m); }
 .nav::before { content: ''; position: absolute; inset: 0 0 -28px 0; z-index: -1; background: linear-gradient(to bottom, rgba(8, 7, 17, 0.9) 40%, rgba(8, 7, 17, 0)); pointer-events: none;
   -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
@@ -136,17 +136,6 @@ button.link { background: none; border: 0; cursor: pointer; }
 .nav-menu li a { display: block; padding: 11px 0; color: var(--ink); }
 @media (min-width: 900px) { .nav-links { display: flex; } .nav-menu { display: none; } }
 
-.rail { position: fixed; right: var(--m); top: 50%; z-index: 15; transform: translateY(-50%); display: none; }
-.rail ol { display: grid; gap: 4px; justify-items: end; }
-.rail a { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 8px 0; color: var(--dim); transition: color 0.3s; }
-.rail a span { opacity: 0; transform: translateX(8px); transition: opacity 0.3s, transform 0.4s var(--ease); }
-.rail a::after { content: ''; width: 14px; height: 1px; background: currentColor; transition: width 0.4s var(--ease); }
-.rail a:hover span, .rail a:focus-visible span { opacity: 1; transform: none; }
-.rail a:hover, .rail a[aria-current] { color: var(--ink); }
-.rail a[aria-current]::after { width: 34px; background: var(--soft); }
-@media (min-width: 1100px) and (min-height: 620px) { .rail { display: block; } }
-.rail { transition: opacity 0.4s var(--ease), visibility 0.4s; }
-.orbit-open .rail { opacity: 0; visibility: hidden; pointer-events: none; }
 
 /* ---------- Entrances. Content is only hidden while the script that reveals it is running. ---------- */
 .js [data-r] { opacity: 0; transform: translateY(26px); transition: opacity 1s var(--ease), transform 1.1s var(--ease); transition-delay: calc(var(--d, 0) * 90ms); }
@@ -190,47 +179,58 @@ button.link { background: none; border: 0; cursor: pointer; }
 .sky { display: grid; gap: clamp(40px, 5vw, 72px) clamp(24px, 4vw, 64px); margin-top: clamp(56px, 8vw, 112px); }
 .constellation { position: relative; transition: opacity 0.6s var(--ease); }
 /* The name of a constellation, written on the sky like on an old star chart. */
-.constellation h3 { position: relative; z-index: 1; font-family: var(--display); font-weight: 300; font-size: clamp(17px, 1.5vw, 21px); letter-spacing: 0.02em; color: var(--dim); }
-.c-map { position: relative; aspect-ratio: 1; margin: 6px 0 0; }
+.constellation h3 { position: relative; z-index: 1; font-family: var(--display); font-weight: 300; font-size: clamp(23px, 2vw, 32px); letter-spacing: 0.01em; color: var(--ink); }
+/* Stars and names grow with their map (cqw). */
+.c-map { position: relative; aspect-ratio: 1; margin: 10px 0 0; container-type: inline-size; }
 .c-field { position: absolute; inset: -6%; pointer-events: none; }
-.c-field i { position: absolute; width: var(--s); height: var(--s); border-radius: 50%; background: #efe8ff; opacity: var(--o); translate: -50% -50%;
+.c-field i { position: absolute; width: calc(var(--s) * 1.35); height: calc(var(--s) * 1.35); border-radius: 50%; background: #efe8ff; opacity: var(--o); translate: -50% -50%;
   animation: twinkle 7s ease-in-out infinite paused; animation-delay: calc(var(--d) * -1); }
 .sky.live .c-field i { animation-play-state: running; }
 .c-map > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.c-map line { stroke: rgba(201, 182, 236, 0.34); stroke-width: 0.3; stroke-linecap: round;
+.c-map line { stroke: rgba(201, 182, 236, 0.66); stroke-width: 0.38; stroke-linecap: round;
   stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 1.6s var(--ease), stroke 0.35s, stroke-width 0.35s;
   transition-delay: calc(var(--n) * 160ms + 200ms), 0s, 0s; }
 .constellation.in line, html:not(.js) .c-map line { stroke-dashoffset: 0; }
-.c-map line.on { stroke: rgba(226, 214, 250, 0.95); stroke-width: 0.55; transition-delay: 0s; }
-.c-node { --core: 7px; position: absolute; width: 0; height: 0; outline: none; cursor: default; }
-.c-node[data-size='1'] { --core: 5px; }
-.c-node[data-size='3'] { --core: 10px; }
+.c-map line.on { stroke: #efe8ff; stroke-width: 0.7; transition-delay: 0s; }
+.c-node { --core: calc(7px + 1.1cqw); position: absolute; width: 0; height: 0; outline: none; cursor: default; }
+.c-node[data-size='1'] { --core: calc(5.5px + 0.8cqw); }
+.c-node[data-size='3'] { --core: calc(9px + 1.6cqw); }
 .js .c-node { opacity: 0; transition: opacity 0.9s var(--ease); transition-delay: calc(var(--n) * 130ms + 350ms); }
 .js .constellation.in .c-node { opacity: 1; }
+/* The flight through the constellations (set by motion.ts): --p, 0..1, is how far one has come from the depth
+   ahead; --out how far it has gone by; --side which side of the sky it is on, -1..1; --of how many stars. */
+/* On a layer of its own: drawn again at every size, its text cost a third of the frames. */
+.flying .constellation { will-change: scale, translate, opacity; }
+.js .flying .constellation { opacity: calc(min(1, var(--p, 0) * 3) * (1 - var(--out, 0))); transition: opacity 0.25s linear;
+  scale: calc(0.7 + 0.3 * var(--p, 0) + 0.3 * var(--out, 0)); translate: calc(var(--side, 0) * (var(--out, 0) * 9vw - (1 - var(--p, 0)) * 13vw)) 0; }
+.flying .c-map line { stroke-dashoffset: calc(1 - clamp(0, var(--p, 0) * (var(--of) + 1.2) - var(--n) - 1, 1)); transition: stroke 0.35s, stroke-width 0.35s; }
+.js .flying .constellation .c-node { --lit: clamp(0, var(--p, 0) * (var(--of) + 0.4) - var(--n), 1); opacity: var(--lit); transition: none; }
+.js .flying .constellation .c-node:focus-visible { opacity: 1; }
+.flying .star { transform: scale(calc(1 + 5 * var(--lit) * (1 - var(--lit)))); }
 /* A star: a hot core, a thin ring and a soft halo. Brightness follows its `glow`. */
 .star { position: absolute; left: 0; top: 0; width: var(--core); height: var(--core); translate: -50% -50%; border-radius: 50%;
-  background: #fbf8ff; box-shadow: 0 0 calc(4px + 10px * var(--glow)) calc(1px + 3px * var(--glow)) rgba(169, 138, 216, calc(0.35 + 0.5 * var(--glow)));
-  animation: twinkle 5.5s ease-in-out infinite; animation-delay: calc(var(--n) * -1.3s); transition: scale 0.35s var(--ease); }
-.star::before { content: ''; position: absolute; inset: calc(var(--core) * -0.9); border-radius: 50%; border: 1px solid rgba(201, 182, 236, calc(0.08 + 0.22 * var(--glow))); }
-.star::after { content: ''; position: absolute; inset: calc(var(--core) * -2.6); border-radius: 50%; background: radial-gradient(circle, rgba(169, 138, 216, calc(0.22 * var(--glow))), transparent 70%); }
-.c-node > span { position: absolute; left: 0; top: calc(var(--core) + 10px); translate: -50% 0; width: max-content; max-width: 132px;
+  background: #fbf8ff; box-shadow: 0 0 calc(6px + 16px * var(--glow)) calc(2px + 4px * var(--glow)) rgba(184, 150, 236, calc(0.45 + 0.5 * var(--glow)));
+  animation: star 5.5s ease-in-out infinite; animation-delay: calc(var(--n) * -1.3s); transition: scale 0.35s var(--ease); }
+.star::before { content: ''; position: absolute; inset: calc(var(--core) * -0.9); border-radius: 50%; border: 1px solid rgba(201, 182, 236, calc(0.14 + 0.3 * var(--glow))); }
+.star::after { content: ''; position: absolute; inset: calc(var(--core) * -2.6); border-radius: 50%; background: radial-gradient(circle, rgba(169, 138, 216, calc(0.18 + 0.26 * var(--glow))), transparent 70%); }
+.c-node > span { position: absolute; left: 0; top: calc(var(--core) + 10px); translate: -50% 0; width: max-content; max-width: 10.5em;
   display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap;
-  font-size: 12.5px; line-height: 1.25; color: var(--silver); text-align: center; text-wrap: balance;
+  font-size: calc(10px + 1.4cqw); line-height: 1.2; color: var(--ink); text-align: center; text-wrap: balance;
   text-shadow: 0 0 10px var(--bg), 0 0 4px var(--bg); transition: color 0.3s; }
 .c-node[data-side='above'] > span { top: auto; bottom: calc(var(--core) + 10px); }
 .c-node[data-side='right'] > span { top: 0; left: calc(var(--core) + 12px); translate: 0 -50%; justify-content: flex-start; text-align: left; }
 .c-node[data-side='left'] > span { top: 0; left: auto; right: calc(var(--core) + 12px); translate: 0 -50%; justify-content: flex-end; text-align: right; }
 .c-node > span em { font-style: normal; }
-.c-node > span svg { width: 13px; height: 13px; fill: currentColor; flex: none; opacity: 0.85; }
-.c-node > span b { font-family: var(--mono); font-size: 10px; font-weight: 600; padding: 1px 4px; border-radius: 4px; border: 1px solid currentColor; opacity: 0.85; }
-.c-node[data-size='3'] > span { color: var(--ink); }
+.c-node > span svg { width: 1.15em; height: 1.15em; fill: currentColor; flex: none; }
+.c-node > span b { font-family: var(--mono); font-size: 0.78em; font-weight: 600; padding: 1px 4px; border-radius: 4px; border: 1px solid currentColor; }
+.c-node[data-size='3'] > span { color: #fff; font-weight: 500; }
 .c-node:hover .star, .c-node:focus-visible .star, .c-node.on .star { scale: 1.45; }
 .c-node:hover > span, .c-node:focus-visible > span, .c-node.on > span { color: var(--soft); }
 .c-node:focus-visible > span { outline: 1px solid var(--soft); outline-offset: 4px; border-radius: 4px; }
 @keyframes twinkle { 50% { opacity: 0.72; } }
+@keyframes star { 50% { opacity: 0.9; } }
 @media (hover: hover) {
   .sky:hover .constellation:not(:hover) { opacity: 0.5; }
-  .constellation:hover h3 { color: var(--ink); }
 }
 /* Not a grid: each constellation has its own size and place in the sky. */
 @media (min-width: 700px) {
@@ -240,8 +240,12 @@ button.link { background: none; border: 0; cursor: pointer; }
   .constellation:nth-child(4n + 2) { width: 92%; justify-self: end; }
   .constellation:nth-child(4n + 3) { width: 94%; justify-self: center; }
 }
-@media (min-width: 1100px) {
-  .sky { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-right: 96px; }
+@media (min-width: 1000px) {
+  .sky { row-gap: 20px; }
+  .c-map { aspect-ratio: 4 / 3; }
+}
+@media (min-width: 1700px) {
+  .sky { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .constellation:nth-child(n) { margin-top: 0; width: auto; justify-self: stretch; }
   .constellation:nth-child(1) { width: 92%; }
   .constellation:nth-child(2) { margin-top: 120px; width: 84%; justify-self: center; }
@@ -253,7 +257,6 @@ button.link { background: none; border: 0; cursor: pointer; }
 @media (max-width: 699px) {
   .constellation:nth-child(odd) { width: 94%; }
   .constellation:nth-child(even) { width: 90%; justify-self: end; }
-  .c-node > span { font-size: 12px; max-width: 108px; }
 }
 
 /* 04 Expeditions */
@@ -310,15 +313,13 @@ html:not(.js) .exp-shot video { display: none; }
 .exp-row h4 { margin: 0; font-family: var(--display); font-weight: 400; font-size: clamp(22px, 2.4vw, 30px); color: var(--ink); display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; }
 .exp-row p { grid-column: 2; max-width: 70ch; }
 .exp-row .exp-links { grid-column: 2; margin-top: 0; }
-/* The undiscovered planet, in the list: dark until someone comes near. */
-.exp-yours { display: flex; align-items: center; gap: 34px; width: max-content; max-width: 100%; margin-top: clamp(56px, 8vw, 96px); padding: 20px 14px; color: var(--ink); font-family: var(--display); font-weight: 300; font-size: clamp(22px, 2.4vw, 30px); line-height: 1.3; white-space: pre-line; }
-.exp-yours .planet { --s: 56px; filter: brightness(0.28); transition: filter 1.2s var(--ease); }
-.exp-yours:hover .planet, .exp-yours:focus-visible .planet { filter: none; }
 
 /* 04 with the 3D scene: the orbit. The section is a pinned stage the scroll travels through.
    Without the orbit (no WebGL, reduced motion, no script) the stage is plain flow and the list shows. */
 .orbit-sky, .orbit-panel { display: none; }
-.orbit-on .expeditions { padding: 0; }
+/* A link to the expeditions goes a little way in, where the whole system is in view: at the very start of the
+   section the camera is still on its way (`orbitFor` in controller.ts). */
+.orbit-on .expeditions { padding: 0; scroll-margin-top: -40vh; }
 .orbit-on .exp-list { display: none; }
 .orbit-on .orbit-track { height: calc(var(--screens) * 100vh); }
 .orbit-on .orbit-stage { position: sticky; top: 0; height: 100svh; overflow: clip; }
@@ -336,8 +337,6 @@ html:not(.js) .exp-shot video { display: none; }
 .orbit-label:hover::before, .orbit-label:focus-visible::before { opacity: 0.55; scale: 1; }
 .orbit-label:focus-visible { outline: none; }
 .orbit-label:focus-visible > span { outline: 2px solid var(--soft); outline-offset: 3px; }
-.orbit-label.is-next > span { white-space: pre; text-align: center; border-radius: 14px; line-height: 1.5; color: var(--soft); }
-@media (max-width: 700px) { .orbit-label.is-next > span { white-space: pre-line; width: min-content; } }
 .orbit-label.is-off { pointer-events: none; }
 .orbit-label.is-off > span { opacity: 0; }
 /* No names before the planets are there. */

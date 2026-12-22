@@ -37,11 +37,6 @@ const screens = (2.1 + 0.2 * projects.length).toFixed(2);
               </button>
             </li>
           ))}
-          <li>
-            <button type="button" class="orbit-label is-next" data-planet="next" data-accent="#ffb08a" data-look="unknown" data-size="medium" data-textures="true" style="--accent:#ffb08a">
-              <span>{t(lang, 'work.yours')}</span>
-            </button>
-          </li>
         </ul>
         <p class="orbit-hint hud" aria-hidden="true">{t(lang, 'work.orbitHint')}</p>
       </div>
@@ -63,9 +58,5 @@ const screens = (2.1 + 0.2 * projects.length).toFixed(2);
         {rest.map((p, i) => <Expedition lang={lang} project={p} index={featured.length + i} compact />)}
       </div>
     )}
-    <a class="exp-yours" href="#contact">
-      <span class="planet real" style="--still:url(/textures/planets/next_still.webp)" aria-hidden="true"></span>
-      <span>{t(lang, 'work.yours')}</span>
-    </a>
   </div>
 </section>

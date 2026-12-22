@@ -1,6 +1,6 @@
 // Turns the scroll position into the state of the space scene, once per frame.
 // It knows nothing about WebGL: a renderer (3D or the flat fallback) draws the state it is given.
-import { eclipseFor, mixPose, poseFor, sunFor, type Pose, type PoseKey } from './poses';
+import { drift, eclipseFor, mixPose, poseFor, sunFor, type Pose, type PoseKey } from './poses';
 
 export interface Frame extends Pose {
   time: number;
@@ -121,6 +121,12 @@ export class SpaceController {
     this.observer.observe(document.body);
     this.follow = 2.2;
     this.measure();
+    // Whole turns round the Moon look the same: start from the nearest one, or it would unwind them.
+    if (this.current) {
+      const turn = Math.PI * 2;
+      const { round } = this.current;
+      this.current = { ...this.current, round: round - turn * Math.round((round - this.target(scrollY).round) / turn) };
+    }
   }
 
   private measure = () => {
@@ -152,10 +158,10 @@ export class SpaceController {
     if (!list.length) return poseFor('page', aspect);
     let i = 0;
     while (i < list.length - 1 && y >= list[i + 1].top) i++;
-    const here = poseFor(list[i].key, aspect);
     const next = list[i + 1];
-    if (!next) return here;
+    if (!next) return poseFor(list[i].key, aspect);
     const holdEnd = Math.max(list[i].top, next.top - this.height);
+    const here = drift(list[i].key, poseFor(list[i].key, aspect), clamp01((y - list[i].top) / Math.max(1, holdEnd - list[i].top)));
     // The handover is over a little before the next scene reaches the top, so its text arrives on a settled sky.
     const end = Math.max(holdEnd + 1, next.top - this.height * 0.3);
     const t = clamp01((y - holdEnd) / (end - holdEnd));

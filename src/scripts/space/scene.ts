@@ -31,7 +31,7 @@ import {
 import gsap from 'gsap';
 import type { Frame, SpaceRenderer } from './controller';
 import { applyRig, copyRig, Director, makeRig, mixRig, nearAngle, TELE_DISTANCE, TELE_FOV, type Rig } from './camera';
-import { NEXT, PlanetSystem, type PlanetDef, type PlanetSpot } from './planets';
+import { PlanetSystem, type PlanetDef, type PlanetSpot } from './planets';
 
 /** What the page needs to know about the orbit, every frame it is on. */
 export interface OrbitState {
@@ -265,6 +265,9 @@ export class MoonScene implements SpaceRenderer {
   /** The planet a project page stands on: its horizon, how far it has risen, and what is left of the fall. */
   private sky = { id: null as string | null, next: null as PlanetDef | null, k: 0, fall: 0 };
   private skyAt = new Vector3();
+  /** Scroll position of the last frame, in screens, and how fast the visitor flies among the stars. */
+  private lastScreens = 0;
+  private rush = 0;
   private aspect = 1;
   private rotation = new Matrix4();
   private euler = new Euler();
@@ -430,7 +433,7 @@ export class MoonScene implements SpaceRenderer {
 
     this.moon.position.set(x, y, 0);
     this.moon.scale.setScalar(radius);
-    this.euler.set(f.tilt + f.pointer[1] * -0.015, -Math.PI / 2 + f.spin + f.time * 0.004 + f.pointer[0] * 0.02, 0.06, 'XYZ');
+    this.euler.set(f.tilt + f.pointer[1] * -0.015, -Math.PI / 2 + f.spin + f.round + f.time * 0.004 + f.pointer[0] * 0.02, 0.06, 'XYZ');
     this.moon.rotation.copy(this.euler);
     // Leaving the orbit, the camera goes back to its plain place in front of the Moon. Unwinding its
     // trip round would spin everything backwards, so the Moon and the planets turn with it instead
@@ -458,7 +461,7 @@ export class MoonScene implements SpaceRenderer {
       this.dive = Math.min(1, this.dive + dt / DIVE);
       if (this.dive === 1) { this.landed?.(); this.landed = null; }
     }
-    this.planets.update({ dt, weight: f.orbit, progress: f.orbitProgress, moon: this.moonAt, moonRadius: radius, turn: carried, reveal: this.reveal, sky: this.horizon(f) });
+    this.planets.update({ dt, weight: f.orbit, progress: f.orbitProgress, moon: this.moonAt, moonRadius: radius, turn: carried, reveal: this.reveal, sky: this.horizon(f), row: f.row, aspect: this.aspect });
     this.camera.aspect = this.aspect;
     applyRig(this.camera, this.director.update(this.wanted(f.orbit, f.orbitProgress), dt));
     // The shading works in view space: the Moon's turn as the camera sees it.
@@ -467,11 +470,17 @@ export class MoonScene implements SpaceRenderer {
 
     const u = this.moon.material.uniforms;
     (u.uRot.value as Matrix3).setFromMatrix4(this.rotation);
-    this.light.set(f.light[0], f.light[1], f.light[2]).normalize();
+    // Going round the Moon, the sun swings to its other side.
+    const [sunX, sunY, sunZ] = f.light;
+    const c = Math.cos(f.round);
+    const d = Math.sin(f.round);
+    this.light.set(sunX * c + sunZ * d, sunY, sunZ * c - sunX * d).normalize();
+    /** How much of the far side is in view, 0..1. */
+    const far = (1 - c) / 2;
     (u.uLight.value as Vector3).copy(this.light);
-    const e = f.eclipse;
+    const e = Math.max(f.eclipse, 0.72 * far * far);
     u.uExposure.value = intro;
-    u.uAmbient.value = (0.03 + 0.035 * e) * intro;
+    u.uAmbient.value = (0.03 + 0.035 * e + 0.05 * far * far) * intro;
     u.uRim.value = (0.05 + 0.6 * e * e) * intro;
     // How large the Moon really looks (the camera may be anywhere): half its height on screen.
     const distance = Math.max(radius * 1.001, this.camera.position.distanceTo(this.moonAt));
@@ -485,7 +494,7 @@ export class MoonScene implements SpaceRenderer {
     // Facing the camera itself, so the aura meets the limb all round, even off-axis and close up.
     this.glow.lookAt(this.camera.position);
     // Inside the orbit the corona sits among the planets: the ones in front of the Moon hide it.
-    this.glow.material.depthTest = f.orbit > 0.001;
+    this.glow.material.depthTest = f.orbit > 0.001 || f.row > 0;
     // Scaled to the silhouette, which is a little larger than the radius when seen from near.
     this.glow.scale.setScalar(radius * (distance / Math.sqrt(distance * distance - radius * radius)) * 2 * AURA_SPAN);
     g.uStrength.value = (0.5 + 0.8 * Math.pow(e, 2.0)) * intro;
@@ -496,23 +505,31 @@ export class MoonScene implements SpaceRenderer {
 
     this.planets.light(this.camera, this.light);
 
-    this.flare.visible = f.flash > 0.002;
+    // The sun as a spark on the edge of the Moon: the flash of the opening, the dawn on the far side and the
+    // last light of the total eclipse.
+    const edge = Math.hypot(this.light.x, this.light.y);
+    const dawn = this.light.z < 0 ? far * far * smoothstep(Math.min(1, Math.max(0, (edge - 0.1) / 0.3))) : 0;
+    const spark = Math.max(f.flash, 0.5 * dawn, 0.34 * f.row * f.row);
+    this.flare.visible = spark > 0.002;
     if (this.flare.visible) {
       // On the edge of the disc, where the sun is about to come out.
-      const l = Math.hypot(this.light.x, this.light.y);
-      this.flare.position.set(x + radius * (l > 0.02 ? this.light.x / l : -0.93), y + radius * (l > 0.02 ? this.light.y / l : 0.37), 0.1);
-      this.flare.scale.setScalar(radius * (3.4 + 3.4 * f.flash));
-      this.flare.material.uniforms.uOn.value = f.flash;
+      this.flare.position.set(x + radius * (edge > 0.02 ? this.light.x / edge : -0.93), y + radius * (edge > 0.02 ? this.light.y / edge : 0.37), 0.1);
+      this.flare.scale.setScalar(f.flash ? radius * (3.4 + 3.4 * f.flash) : 1.5);
+      this.flare.material.uniforms.uOn.value = spark;
     }
     const pulling = this.reveal > 0 && this.reveal < 1 ? Math.sin(Math.PI * Math.min(1, this.reveal / 0.55)) * f.orbit : 0;
     const falling = this.dive > 0 ? this.dive * this.dive : 0;
-    const speed = Math.max(pulling, falling);
+    // Among the constellations the stars rush past as fast as the visitor scrolls, and hang still when they stop.
+    const moved = Math.min(0.2, Math.max(-0.2, f.screens - this.lastScreens));
+    this.lastScreens = f.screens;
+    if (dt > 0) this.rush += (Math.min(1, (Math.abs(moved) / dt) * 0.8) * f.fly - this.rush) * Math.min(1, dt * 5);
+    const speed = Math.max(pulling, falling, 0.6 * this.rush);
     this.streaks.visible = speed > 0.01;
     if (this.streaks.visible) {
       const w = this.streaks.material;
       w.uniforms.uOn.value = speed;
       w.uniforms.uAspect.value = this.aspect;
-      w.uniforms.uTravel.value += dt * (falling ? 1.1 * falling : -0.9 * pulling);
+      w.uniforms.uTravel.value += falling ? 1.1 * falling * dt : pulling ? -0.9 * pulling * dt : 0.5 * moved;
       // Falling, they pass in front of the planet.
       w.depthTest = !falling;
       this.streaks.renderOrder = falling ? 5 : 0;
@@ -521,7 +538,7 @@ export class MoonScene implements SpaceRenderer {
     // The stars turn with the camera, so a move round the Moon reads as travel.
     const rig = this.director.rig;
     const s = this.stars.material.uniforms;
-    (s.uShift.value as Vector2).set(f.pointer[0] * -0.006 - (rig.yaw - carried) * 0.08, f.screens * 0.05 + f.pointer[1] * -0.006 + rig.pitch * 0.12);
+    (s.uShift.value as Vector2).set(f.pointer[0] * -0.006 - (rig.yaw - carried) * 0.08 - f.round * 0.16, f.screens * 0.05 + f.pointer[1] * -0.006 + rig.pitch * 0.12);
     s.uTime.value = f.time;
     s.uFade.value = Math.min(1, f.intro * 2.2) * f.stars;
 
@@ -591,12 +608,6 @@ export class MoonScene implements SpaceRenderer {
     r.fov = 34;
     r.shiftX = tall ? 0 : -0.36;
     r.shiftY = tall ? 0.44 : 0.02;
-    if (id === NEXT) {
-      // No panel to make room for.
-      r.frame *= tall ? 1 : 1.25;
-      r.shiftX = 0;
-      r.shiftY = tall ? 0.1 : 0.02;
-    }
     if (this.dive >= 0) {
       // The fall: straight down until the ground is all there is.
       const k = Math.pow(this.dive, 2.4);
@@ -651,7 +662,7 @@ export class MoonScene implements SpaceRenderer {
 
   // ---- The orbit, as the page sees it ----
 
-  get busy() { return this.weight > 0.001 || !this.director.settled || gsap.isTweening(this.sky); }
+  get busy() { return this.weight > 0.001 || this.rush > 0.01 || !this.director.settled || gsap.isTweening(this.sky); }
 
   setPlanets(defs: PlanetDef[]) {
     // Only the data: no shader is compiled and no texture fetched until the section comes near.
@@ -734,9 +745,6 @@ export class MoonScene implements SpaceRenderer {
       gsap.fromTo(s, { fall: 1 }, { fall: 0, duration: 2.4, ease: 'power3.out' });
     } else if (s.id && s.id !== def?.id) gsap.to(s, { k: 0, fall: 0, duration: 0.6, ease: 'power2.in', overwrite: true, onComplete: () => { s.id = null; } });
   }
-
-  /** Light up the undiscovered planet. */
-  discover() { this.planets.discover(); }
 
   /** The planet under a point of the screen, in CSS pixels. */
   pick(x: number, y: number, margin = 22): string | null {

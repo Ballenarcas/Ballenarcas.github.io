@@ -77,14 +77,22 @@ One value, `eclipse`, goes from 0 (full violet Moon) to 1 (total eclipse) with t
 - **Aura**, one shader on one plane behind the Moon, with five layers that each move at their own pace: a breathing halo on the limb, corona-like streamers, short aurora curtains, a small cloud of violet gas and a few faint motes. It grows with the eclipse and leans towards the hidden sun; it steps back when the Moon is close. The rim light on the Moon follows the same pattern as the streamers.
 - On slow devices the fine grit, the smallest craters, the motes and the finer threads go first.
 
-## The four big moments
+## The three big moments
 
 - **The opening eclipse** (first visit to the home page). The page stays dark; a thin ring of light appears round the Moon, the flash of the diamond ring bursts at its edge and the Moon comes out of the shadow while the name lights up. About three seconds; any click, key, wheel or touch skips it. The head script in `Base.astro` adds `opening` to `<html>` and gives up after three seconds if the scene is not ready; `OPENING` in `controller.ts` holds the times. It plays once per browser (`vm-opening` in `localStorage`); `?opening` in the address brings it back.
 - **The reveal of the system.** Entering the expeditions, the camera opens on a close-up of the Moon and pulls back at speed; the planets fly in one after the other and each traces its orbit. It plays by itself (`REVEAL` in `scene.ts`), shorter when the visitor comes back.
 - **The landing.** Opening an expedition, the camera falls to its planet (`DIVE` in `scene.ts`), the planet's air closes over the screen (`.veil`) and the project page appears over that planet's horizon. A new-tab click stays a plain link.
-- **The undiscovered planet.** At the edge of the system, on a dashed orbit, a dark world: "Next expedition: yours". Touching it brings its dawn and leads to the contact scene. It is the last label in `Expeditions.astro` (id `next`), not a project.
 
-None of them runs with reduced motion or in 2D: the page shows at once, projects open as plain pages with their planet's colour in the sky, and the undiscovered planet is the last row of the list.
+None of them runs with reduced motion or in 2D: the page shows at once and projects open as plain pages with their planet's colour in the sky.
+
+## And the way between them
+
+- **The far side.** Arriving at "who is behind this moon", the visitor goes half-way round it: the sun ends up behind, and day breaks on the edge as they read. It is the `round` of a pose (`poses.ts`), an angle that turns the surface and the sun together; `drift` is the little that goes on turning during the scene.
+- **Among the constellations.** Each one comes from the depth ahead, lights up star by star and line by line with the scroll, and goes by on its own side (`.flying` in `global.css`, `constellations()` in `motion.ts`). The 3D stars rush past as fast as the page moves (`rush` in `scene.ts`).
+- **Every planet has its event**, when the visitor comes close: `event` in the `LOOKS` of `planets.ts`. CIELITH has a storm (kept under three flashes a second), Booost sends a wave with every beat, the six moons of Ciclo line up in front of their planet, day breaks on Mercadito, and the lights of Votify go on one by one.
+- **The final row.** In the last scene the planets come out from behind the Moon, in line with it on wide screens and in an arc over it on tall ones (`lineUp` in `planets.ts`), and the comet crosses the total eclipse, once per session.
+
+With reduced motion none of this moves and every star is lit. In 2D only the constellations and the comet do.
 
 ## The orbit of the projects
 
@@ -119,7 +127,7 @@ Nothing blocks the page: there is no loading screen. The head script asks for th
 
 ## The planets' maps
 
-`tools/make_planets.py` draws every planet offline from 3D noise, the undiscovered one (`next`) included. `assets-src/planets/`, `tools/bake_planets.cjs`, `tools/planet_surface_bake.glsl` and `tools/pack_planet_textures.py` made the previous planets and are no longer used; running `pack_planet_textures.py` would overwrite the current maps.
+`tools/make_planets.py` draws every planet offline from 3D noise. `assets-src/planets/`, `tools/bake_planets.cjs`, `tools/planet_surface_bake.glsl` and `tools/pack_planet_textures.py` made the previous planets and are no longer used; running `pack_planet_textures.py` would overwrite the current maps.
 
 ## Credits
 

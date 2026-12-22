@@ -115,10 +115,10 @@ function reveals() {
   cleanups.push(() => io.disconnect());
 }
 
-/** The rail of scenes at the side and the menu: mark the scene on screen. */
-function rail() {
-  if (!document.querySelector('[data-rail]')) return;
-  const links = [...document.querySelectorAll<HTMLAnchorElement>('[data-rail] a, .nav-links a[href^="#"]')];
+/** The menu marks the scene on screen. */
+function whereabouts() {
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('.nav-links a[href^="#"]')];
+  if (!links.length) return;
   const io = new IntersectionObserver((entries) => {
     for (const e of entries) {
       if (!e.isIntersecting) continue;
@@ -180,6 +180,17 @@ function constellations() {
     const io = new IntersectionObserver(([e]) => sky.classList.toggle('live', e.isIntersecting));
     io.observe(sky);
     cleanups.push(() => io.disconnect());
+    // The visitor flies among them: each comes from the depth ahead, lights up star by star with the scroll,
+    // and goes by on its own side. The styles do the rest (.flying in global.css).
+    sky.classList.add('flying');
+    const middle = sky.getBoundingClientRect();
+    sky.querySelectorAll<HTMLElement>('[data-constellation]').forEach((group) => {
+      const box = group.getBoundingClientRect();
+      group.style.setProperty('--side', ((box.left + box.width / 2 - middle.left - middle.width / 2) / (middle.width / 2)).toFixed(3));
+      group.style.setProperty('--of', String(Math.max(group.querySelectorAll('.c-node').length, group.querySelectorAll('line').length)));
+      gsap.fromTo(group, { '--p': 0 }, { '--p': 1, ease: 'none', scrollTrigger: { trigger: group, start: 'center 112%', end: 'center 70%', scrub: 0.5 } });
+      gsap.fromTo(group, { '--out': 0 }, { '--out': 1, ease: 'none', scrollTrigger: { trigger: group, start: 'center 20%', end: 'center -14%', scrub: 0.3 } });
+    });
   }
   document.querySelectorAll<HTMLElement>('[data-constellation]').forEach((group) => {
     const lines = [...group.querySelectorAll<SVGLineElement>('line')];
@@ -242,20 +253,17 @@ function orbitPage() {
   let gone = false;
   void scene.then((s) => {
     if (!s || gone || !orbit) return;
-    stop = orbitUi(s, {
-      go,
-      // The page fades, the camera falls, the planet's air closes in; only then does the page change.
-      land: async (href) => {
-        if (falling) return;
-        falling = true;
-        root.add('falling');
-        document.getElementById('veil')!.style.setProperty('--accent', document.querySelector<HTMLElement>('[data-card]:not([hidden])')?.style.getPropertyValue('--accent') ?? '');
-        lenis?.stop();
-        void fetch(href).catch(() => {}); // so the page is at hand on arrival
-        // The clock is for a scene that stops on the way: a hidden tab, a lost context.
-        await Promise.race([s.fall(), new Promise((r) => setTimeout(r, 2600))]);
-        if (!gone) void navigate(href);
-      },
+    // The page fades, the camera falls, the planet's air closes in; only then does the page change.
+    stop = orbitUi(s, async (href) => {
+      if (falling) return;
+      falling = true;
+      root.add('falling');
+      document.getElementById('veil')!.style.setProperty('--accent', document.querySelector<HTMLElement>('[data-card]:not([hidden])')?.style.getPropertyValue('--accent') ?? '');
+      lenis?.stop();
+      void fetch(href).catch(() => {}); // so the page is at hand on arrival
+      // The clock is for a scene that stops on the way: a hidden tab, a lost context.
+      await Promise.race([s.fall(), new Promise((r) => setTimeout(r, 2600))]);
+      if (!gone) void navigate(href);
     });
   });
   cleanups.push(() => { gone = true; stop?.(); });
@@ -283,7 +291,7 @@ function menu() {
 /** The smooth scroll, while it runs. */
 let lenis: Lenis | null = null;
 
-/** Links to a place on the same page (the rail, the menu, "back to top"). Handled here alone: with
+/** Links to a place on the same page (the menu, "back to top"). Handled here alone: with
  *  both the page router and the smooth scroll reacting to them, every other jump was undone at once. */
 function anchors() {
   document.addEventListener('click', (e) => {
@@ -333,7 +341,7 @@ function init() {
   openingSkips();
   space();
   reveals();
-  rail();
+  whereabouts();
   smooth();
   depth();
   lean();

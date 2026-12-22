@@ -1,7 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
 import Nav from '../../components/Nav.astro';
-import Instruments from '../../components/Instruments.astro';
 import Hero from '../../components/Hero.astro';
 import AboutScene from '../../components/AboutScene.astro';
 import SkillsScene from '../../components/SkillsScene.astro';
@@ -25,7 +24,6 @@ const jsonLd = {
 ---
 <Base lang={lang} jsonLd={jsonLd}>
   <Nav lang={lang} home />
-  <Instruments lang={lang} />
   <main id="main">
     <Hero lang={lang} />
     <AboutScene lang={lang} />

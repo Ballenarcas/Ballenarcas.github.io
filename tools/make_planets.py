@@ -239,26 +239,6 @@ def votify(p):
     return col, h, light, mix(0.35, 0.7, ground), mix(0.1, 0.03, ground), None
 
 
-def dawn(p):
-    """next: the undiscovered world. Coral land and rose seas under a first light, with nothing built on it."""
-    w = warp(p, 1.5, 0.6, 41, 4)
-    land = fbm(w * 1.8, 6, 211)
-    rough = fbm(p * 13, 5, 217)
-    dunes = ridged(warp(p * [1, 2.2, 1], 3, 0.35, 221) * 3.2, 5, 223)
-    ground = step(0.485, 0.515, land)
-    sea = ramp(np.clip(1.6 * (land - 0.22) + 0.25 * rough, 0, 1), (0, '#2c1136'), (0.45, '#6a2a5c'), (1, '#c86a86'))
-    soil = ramp(np.clip(2.2 * (land - 0.5) + 0.55 * dunes + 0.2 * (rough - 0.5), 0, 1),
-                (0, '#8a3d3c'), (0.3, '#d0703f'), (0.6, '#f2a566'), (0.85, '#ffd9a6'), (1, '#fff3df'))
-    col = mix(sea, soil, ground[..., None])
-    frost = step(0.80, 0.94, np.abs(p[..., 1]) + 0.16 * (rough - 0.5))
-    col = mix(col, rgb('#ffeef0'), (0.85 * frost)[..., None])
-    # The shores catch the light: one bright line round every coast.
-    shore = np.exp(-((land - 0.498) / 0.006) ** 2) * (1 - frost)
-    light = shore[..., None] * rgb('#ffc48a') * 0.35
-    h = ground * (0.012 + 0.05 * dunes * step(0.5, 0.62, land)) + 0.012 * rough
-    return col, h, light, mix(0.3, 0.8, ground), mix(0.45, 0.04, ground), None
-
-
 # Slug: the drawing, how strong its relief is, its air, and what goes round it (as in planets.ts).
 PLANETS = {
     'cielith': dict(draw=cielith, relief=0.9, air='#9d8cff', ring=dict(inner=1.38, outer=2.15, tilt=(0.42, -0.36), color=('#5a57b8', '#d9ceff'))),
@@ -266,7 +246,6 @@ PLANETS = {
     'ciclo': dict(draw=ciclo, relief=1.5, air='#7ff0d0', ring=dict(inner=1.5, outer=1.58, tilt=(0.36, 0.30), color=('#7fe8cc', '#ffffff'), thread=True, moons=6)),
     'aceituna': dict(draw=aceituna, relief=1.7, air='#a9d8c0'),
     'votify': dict(draw=votify, relief=1.4, air='#c06cff'),
-    'next': dict(draw=dawn, relief=1.5, air='#ffb08a'),  # not a project: the undiscovered planet
 }
 
 

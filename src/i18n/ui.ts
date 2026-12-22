@@ -15,7 +15,6 @@ const ui = {
     'site.title': 'Ángel Espada · Desarrollador full stack',
     'site.description':
       'Portfolio de Ángel Espada, estudiante de Ingeniería del Software: un viaje a la Luna por sus proyectos full stack con React, FastAPI, .NET e IA.',
-    'nav.home': 'Inicio',
     'nav.about': 'Sobre mí',
     'nav.skills': 'Tecnologías',
     'nav.work': 'Expediciones',
@@ -53,7 +52,6 @@ const ui = {
     'work.prev': 'Expedición anterior',
     'work.next': 'Expedición siguiente',
     'work.close': 'Cerrar el proyecto y volver a la órbita',
-    'work.yours': 'Próxima expedición:\nla\u00a0tuya',
     'status.completed': 'Completada',
     'status.in-progress': 'En curso',
     'status.archived': 'Archivada',
@@ -81,7 +79,6 @@ const ui = {
     'site.title': 'Ángel Espada · Full-stack developer',
     'site.description':
       'Portfolio of Ángel Espada, software engineering student: a trip to the Moon through his full-stack projects with React, FastAPI, .NET and AI.',
-    'nav.home': 'Home',
     'nav.about': 'About',
     'nav.skills': 'Skills',
     'nav.work': 'Expeditions',
@@ -119,7 +116,6 @@ const ui = {
     'work.prev': 'Previous expedition',
     'work.next': 'Next expedition',
     'work.close': 'Close the project and return to the orbit',
-    'work.yours': 'Next expedition:\nyours',
     'status.completed': 'Completed',
     'status.in-progress': 'In progress',
     'status.archived': 'Archived',

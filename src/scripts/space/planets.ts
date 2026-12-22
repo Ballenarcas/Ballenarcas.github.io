@@ -16,6 +16,7 @@ import {
   InstancedMesh,
   LinearFilter,
   LinearMipmapLinearFilter,
+  Matrix4,
   NoColorSpace,
   Mesh,
   Object3D,
@@ -49,11 +50,7 @@ export interface PlanetDef {
   textures?: boolean;
 }
 
-export type Look = 'tech' | 'organic' | 'network' | 'celestial' | 'loop' | 'unknown';
-
-/** The planet nobody has been to yet, at the edge of the system: the visitor's own project. It is dark
- *  until someone touches it. */
-export const NEXT = 'next';
+export type Look = 'tech' | 'organic' | 'network' | 'celestial' | 'loop';
 
 /** Everything that makes one planet look like itself. Each part is optional where it says so. */
 interface LookConfig {
@@ -78,6 +75,9 @@ interface LookConfig {
   clouds?: { color: string };
   /** The light of the surface beats like a pulse: how much of it, 0..1. */
   pulse?: number;
+  /** What happens on the planet when the visitor comes close. storm: lightning. beat: a wave with every
+   *  heartbeat. align: its moons line up. dawn: night, then day breaks. votes: its lights go on one by one. */
+  event?: 'storm' | 'beat' | 'align' | 'dawn' | 'votes';
   /** Where the look centres its main feature (Cielith's vortex), in the planet's own space. */
   pole?: [number, number, number];
 }
@@ -90,17 +90,20 @@ const LOOKS: Record<Look, LookConfig> = {
     surface: { relief: 5, fine: 0.9, displace: 0.025, emit: 0.9, albedo: 0.3, saturation: 0.12, polish: 0.6 },
     ring: { inner: 1.42, outer: 1.62, glow: 1, arc: 0.78 },
     pulse: 0.45,
+    event: 'beat',
   },
   // Mercadito (slug aceituna): olive country, fields and ochre ranges, a green sea and real weather.
   organic: {
     type: 4, second: '#c9a23a', air: 0.7, airMix: 0.0,
     surface: { relief: 8, fine: 0.8, displace: 0.04, emit: 0.18, albedo: 0.4, saturation: 0.9, polish: 0.12 },
     clouds: { color: '#f6f4ee' },
+    event: 'dawn',
   },
   // Votify: a violet world at night, every light a vote, gathered in cities.
   network: {
     type: 5, second: '#ff4fd0', air: 1.1, airMix: 0.25,
     surface: { relief: 3, fine: 0.4, displace: 0.015, emit: 1, albedo: 0.25, saturation: 0.9, polish: 0.7 },
+    event: 'votes',
   },
   // Cielith: a night-blue giant with a great storm, an aurora round its pole and wide rings.
   celestial: {
@@ -108,6 +111,7 @@ const LOOKS: Record<Look, LookConfig> = {
     surface: { relief: 2, fine: 0.3, displace: 0.01, emit: 0.3, albedo: 0.3, saturation: 1, polish: 0.25 },
     ring: { inner: 1.38, outer: 2.15, glow: 0 },
     pole: [0.3, 0.9, 0.3],
+    event: 'storm',
   },
   // Ciclo: a world built level on level, with six moons on one loop: the six agents of /ciclo.
   loop: {
@@ -116,11 +120,7 @@ const LOOKS: Record<Look, LookConfig> = {
     ring: { inner: 1.46, outer: 1.62, glow: 0.6 },
     moons: 6,
     clouds: { color: '#dffbef' },
-  },
-  // The undiscovered world: a warm dawn over land nobody has walked on.
-  unknown: {
-    type: 0, second: '#ffd9b0', air: 0.9, airMix: 0.4,
-    surface: { relief: 4, fine: 0.6, displace: 0, emit: 0.5, albedo: 0.6, saturation: 1, polish: 0.4 },
+    event: 'align',
   },
 };
 
@@ -197,6 +197,9 @@ uniform sampler2D uDataMap;    // R height, G roughness, B emissive mask, data
 uniform vec4 uSurface;  // relief, fine, emit, -
 uniform vec4 uSurface2; // saturation, polish, displace, albedo share
 uniform float uPulse;      // how much the surface's light beats
+uniform float uStorm;      // lightning, 0..1
+uniform float uWave;       // a wave across the ground with every beat, 0..1
+uniform float uVotes;      // the share of its lights that are on, 0..1
 uniform float uCloudTurn;  // how far the clouds have turned against the ground, in turns
 uniform float uCloudy;     // 1 when the colour map's alpha holds clouds
 uniform vec4 uCentre;      // the planet in view space: centre, radius
@@ -277,6 +280,33 @@ void main() {
   }
   vec3 n = normalize(vX * nObj.x + vY * nObj.y + vZ * nObj.z);
   vec3 n0 = normalize(vX * p.x + vY * p.y + vZ * p.z);
+  if (uVotes < 1.0) {
+    // Every small patch of ground has its turn; its light flares as it goes on.
+    float turn = fract(sin(dot(floor(suv * vec2(110.0, 55.0)), vec2(12.9898, 78.233))) * 43758.5453);
+    float since = uVotes * 1.05 - turn;
+    emit *= smoothstep(0.0, 0.02, since) * (1.0 + 3.0 * exp(-max(since, 0.0) * 22.0));
+  }
+  if (uStorm > 0.0) {
+    // Lightning on the side in view: two strikes at a time, each in its own place, gone at once.
+    // Keep them under three flashes a second in all: more can harm people with photosensitive epilepsy.
+    for (int i = 0; i < 2; i++) {
+      float clock = uTime * 0.9 + float(i) * 0.47;
+      float f = fract(clock);
+      vec3 h = fract(sin(floor(clock) * vec3(12.9, 78.2, 37.7) + float(i) * 5.3) * 43758.5);
+      vec3 q = n0 - normalize(vec3((h.x - 0.5) * 1.5, (h.y - 0.5) * 1.3, 0.8));
+      float glow = exp(-dot(q, q) * 9.0) * (0.35 + 3.2 * albedo.b);
+      float s = q.y + 0.35 * q.x;
+      float bolt = exp(-abs(q.x + 0.05 * sin(s * 31.0 + h.z * 9.0) + 0.022 * sin(s * 83.0 + h.x * 9.0)) * 60.0) * smoothstep(0.5, 0.05, abs(s));
+      emit += vec3(0.62, 0.72, 1.3) * (glow + 4.0 * bolt) * exp(-f * 5.0) * step(0.2, h.z) * uStorm;
+    }
+    // Under the storm the clouds are darker, so every flash tells.
+    albedo *= 1.0 - 0.5 * uStorm;
+  }
+  if (uWave > 0.0) {
+    float t = fract(uTime * 0.95) - 0.1;
+    float front = (acos(clamp(dot(n0, normalize(vec3(-0.25, 0.15, 1.0))), -1.0, 1.0)) - t * 2.3) / 0.075;
+    if (t > 0.0) emit += vec3(0.3, 0.68, 1.25) * exp(-front * front) * (1.0 - t) * uWave;
+  }
 
   // The sun of the eclipse, hidden where the Moon stands between it and this point.
   vec3 oc = uMoon.xyz - vView;
@@ -302,7 +332,7 @@ void main() {
   // Its own light shows best on the night side.
   col += emit * mix(1.0, 0.6, clamp(key + sun, 0.0, 1.0));
 
-  // An undiscovered world: the dawn comes round from the side of the key light.
+  // Night, and a dawn that comes round from the side of the key light.
   col *= mix(0.006, 1.0, smoothstep(1.2 - 2.6 * uLit, 1.6 - 2.6 * uLit, dot(n0, uKey)));
 
   // A thin atmosphere: light caught at the edge, strongest towards the sun.
@@ -363,6 +393,7 @@ const CLOUD_FRAG = /* glsl */ `
 uniform vec3 uColor;
 uniform sampler2D uMap;
 uniform float uDim;
+uniform float uLit;
 uniform vec3 uSun;
 uniform vec3 uKey;
 varying vec3 vP;
@@ -381,6 +412,7 @@ void main() {
   if (a < 0.01) discard;
   vec3 n = normalize(vN);
   float light = 0.05 + 0.85 * max(dot(n, uKey), 0.0) + 0.5 * max(dot(n, uSun), 0.0);
+  light *= mix(0.01, 1.0, smoothstep(1.2 - 2.6 * uLit, 1.6 - 2.6 * uLit, dot(n, uKey)));
   // Thinner towards the limb, where the eye looks through less of the layer.
   a *= smoothstep(0.0, 0.35, dot(n, normalize(-vView)));
   gl_FragColor = vec4(uColor * light, a);
@@ -471,7 +503,6 @@ uniform vec3 uColor;
 uniform float uAt;
 uniform float uOn;
 uniform float uDrawn; // how much of the circle has been traced, 0..1
-uniform float uDash;  // 1: an orbit that is only a plan
 varying vec2 vFlat;
 void main() {
   // The same thickness on screen whatever the distance, with a soft edge.
@@ -479,7 +510,6 @@ void main() {
   float line = 1.0 - smoothstep(0.35, 1.25, abs(r - 1.0) / max(fwidth(r), 1e-5));
   float behind = fract((uAt - atan(-vFlat.y, vFlat.x)) / 6.2832);
   float a = line * (0.2 + 0.7 * exp(-behind * 5.0)) * uOn * smoothstep(uDrawn, uDrawn - 0.03, behind * 0.97);
-  a *= mix(1.0, smoothstep(0.35, 0.5, abs(fract(behind * 72.0) - 0.5) * 2.0), uDash);
   if (a < 0.004) discard;
   gl_FragColor = vec4(uColor, a);
   #include <colorspace_fragment>
@@ -504,7 +534,9 @@ interface Body {
   air: Mesh<SphereGeometry, ShaderMaterial>;
   ring: Mesh<RingGeometry, ShaderMaterial> | null;
   clouds: Mesh<SphereGeometry, ShaderMaterial> | null;
-  moons: Object3D | null;
+  moons: InstancedMesh | null;
+  /** The wave that leaves the planet with every beat. */
+  wave: Mesh<RingGeometry, ShaderMaterial> | null;
   path: Mesh<RingGeometry, ShaderMaterial>;
   moonsMaterial: ShaderMaterial | null;
   /** Removed from the system: anything still loading for it is thrown away when it arrives. */
@@ -521,7 +553,7 @@ interface Body {
   /** Orbit, in Moon radii and radians. */
   orbit: { a: number; e: number; incl: number; node: number; angle: number; off: number; spin: number };
   /** Animated values, written by tweens and read every frame. */
-  live: { a: number; presence: number; hover: number; dim: number; lit: number };
+  live: { a: number; presence: number; hover: number; dim: number; near: number; show: number };
   shown: boolean;
   world: Vector3;
 }
@@ -572,6 +604,7 @@ export class PlanetSystem {
   private moonView = new Vector4();
   private tmp = new Vector3();
   private tmp2 = new Vector3();
+  private place = new Matrix4();
   private ray = new Ray();
   private moonSphere = new Sphere();
   private otherSphere = new Sphere();
@@ -766,13 +799,13 @@ export class PlanetSystem {
 
   focus(id: string | null) {
     this.focused = id;
-    for (const b of this.bodies) gsap.to(b.live, { dim: id && b.def.id !== id ? 1 : 0, duration: 1.1, ease: 'power2.inOut', overwrite: 'auto' });
-  }
-
-  /** Someone has reached the undiscovered planet: day breaks on it, for the rest of the visit. */
-  discover() {
-    const b = this.bodies.find((x) => x.def.id === NEXT);
-    if (b) gsap.to(b.live, { lit: 1, duration: 2.2, ease: 'power1.inOut' });
+    for (const b of this.bodies) {
+      const here = b.def.id === id;
+      gsap.to(b.live, { dim: id && !here ? 1 : 0, near: here ? 1 : 0, duration: 1.1, ease: 'power2.inOut', overwrite: 'auto' });
+      // Its night falls while the camera flies in, and the show starts as it arrives.
+      if (here) gsap.timeline().to(b.live, { show: 0, duration: 0.6, overwrite: 'auto' }).to(b.live, { show: 1, duration: 3.4, ease: 'power1.inOut' }, 1.2);
+      else if (b.live.show < 1) gsap.to(b.live, { show: 1, duration: 0.8, overwrite: 'auto' });
+    }
   }
 
   /** World position and radius of a planet, for the camera. */
@@ -852,6 +885,9 @@ export class PlanetSystem {
         uSurface: { value: new Vector4(sf.relief, sf.fine, sf.emit, 0) },
         uSurface2: { value: new Vector4(sf.saturation, sf.polish, 0, sf.albedo) },
         uPulse: { value: look?.pulse ?? 0 },
+        uStorm: { value: 0 },
+        uWave: { value: 0 },
+        uVotes: { value: 1 },
         uCloudTurn: { value: 0 },
         uCloudy: { value: 0 },
         uCentre: { value: new Vector4(0, 0, 0, 1) },
@@ -903,6 +939,7 @@ export class PlanetSystem {
           uColor: { value: new Color(look.clouds.color).convertSRGBToLinear() },
           uMap: body.material.uniforms.uAlbedoMap,
           uDim: body.material.uniforms.uDim,
+          uLit: body.material.uniforms.uLit,
           uSun: body.material.uniforms.uSun,
           uKey: body.material.uniforms.uKey,
         },
@@ -915,7 +952,7 @@ export class PlanetSystem {
       axis.add(clouds);
     }
 
-    let moons: Object3D | null = null;
+    let moons: Body['moons'] = null;
     let moonsMaterial: ShaderMaterial | null = null;
     if (look?.moons && ringConfig) {
       moonsMaterial = new ShaderMaterial({
@@ -924,15 +961,6 @@ export class PlanetSystem {
         uniforms: { uColor: body.material.uniforms.uSecond, uSun: body.material.uniforms.uSun, uKey: body.material.uniforms.uKey, uDim: body.material.uniforms.uDim },
       });
       const moonlets = new InstancedMesh(this.moonlet, moonsMaterial, look.moons);
-      const place = new Object3D();
-      place.scale.setScalar(0.085);
-      for (let i = 0; i < look.moons; i++) {
-        const a = (i / look.moons) * Math.PI * 2;
-        const r = (ringConfig.inner + ringConfig.outer) / 2;
-        place.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
-        place.updateMatrix();
-        moonlets.setMatrixAt(i, place.matrix);
-      }
       moonlets.frustumCulled = false;
       axis.add(moonlets);
       moons = moonlets;
@@ -940,12 +968,19 @@ export class PlanetSystem {
     const path = new Mesh(this.circle, new ShaderMaterial({
       vertexShader: PATH_VERT,
       fragmentShader: PATH_FRAG,
-      uniforms: { uColor: { value: accent.clone().lerp(WHITE, 0.35).convertSRGBToLinear() }, uAt: { value: 0 }, uOn: { value: 0 }, uDrawn: { value: 0 }, uDash: { value: 0 } },
+      uniforms: { uColor: { value: accent.clone().lerp(WHITE, 0.35).convertSRGBToLinear() }, uAt: { value: 0 }, uOn: { value: 0 }, uDrawn: { value: 0 } },
       side: DoubleSide,
       transparent: true,
       depthWrite: false,
     }));
     this.group.add(holder, path);
+    let wave: Body['wave'] = null;
+    if (look?.event === 'beat') {
+      wave = new Mesh(this.circle, path.material.clone());
+      wave.material.uniforms.uDrawn.value = 2;
+      wave.rotation.x = -Math.PI / 2;
+      axis.add(wave);
+    }
 
     return {
       def,
@@ -955,6 +990,7 @@ export class PlanetSystem {
       ring,
       clouds,
       moons,
+      wave,
       path,
       moonsMaterial,
       gone: false,
@@ -974,7 +1010,7 @@ export class PlanetSystem {
         off: rnd() * 0.12,
         spin: (0.06 + 0.08 * rnd()) * (rnd() > 0.2 ? 1 : -1),
       },
-      live: { a: SLOT0, presence: 1, hover: 0, dim: 0, lit: def.id === NEXT ? 0 : 1 },
+      live: { a: SLOT0, presence: 1, hover: 0, dim: 0, near: 0, show: 1 },
       shown: true,
       world: new Vector3(),
     };
@@ -1003,6 +1039,7 @@ export class PlanetSystem {
     b.textures = [];
     b.clouds?.material.dispose();
     b.moonsMaterial?.dispose();
+    b.wave?.material.dispose();
     gsap.killTweensOf(b.live);
     this.group.remove(b.holder, b.path);
     b.path.material.dispose();
@@ -1015,11 +1052,13 @@ export class PlanetSystem {
    * One frame. `weight` is how much of the orbit is on (0 outside the section), `progress` the
    * scroll through it. `sun` is the sun direction in view space; the Moon's place and size are given
    * in world space and its centre is turned into view space for the shadow. `reveal` is how far the
-   * system has opened, 0..1. `sky`: outside the section, one planet seen as a horizon.
+   * system has opened, 0..1. `sky`: outside the section, one planet seen as a horizon. `row`: at the end of
+   * the journey, how far the planets have lined up behind the Moon, 0..1.
    */
-  update(o: { dt: number; weight: number; progress: number; moon: Vector3; moonRadius: number; turn: number; reveal: number; sky: { id: string; at: Vector3; radius: number } | null }) {
+  update(o: { dt: number; weight: number; progress: number; moon: Vector3; moonRadius: number; turn: number; reveal: number; sky: { id: string; at: Vector3; radius: number } | null; row: number; aspect: number }) {
     const on = o.weight > 0.001 && this.bodies.length > 0;
-    this.group.visible = on || !!o.sky;
+    const row = o.row > 0.02 && this.bodies.length > 1;
+    this.group.visible = on || !!o.sky || row;
     this.moonAt.copy(o.moon);
     this.moonRadius = o.moonRadius;
     if (this.lastProgress < 0) this.lastProgress = o.progress;
@@ -1029,7 +1068,10 @@ export class PlanetSystem {
     this.uploadOne();
     if (!this.group.visible) return;
     this.time.value += o.dt;
-    if (!on) { this.horizon(o.sky!, o.dt); return; }
+    if (!on) {
+      if (o.sky) this.horizon(o.sky, o.dt); else this.lineUp(o.row, o.aspect, o.dt);
+      return;
+    }
     this.group.position.copy(o.moon);
     this.group.rotation.y = o.turn;
     this.group.scale.setScalar(o.moonRadius);
@@ -1058,26 +1100,37 @@ export class PlanetSystem {
       const cn = Math.cos(k.node);
       const sn = Math.sin(k.node);
       b.holder.position.set(this.tmp.x * cn + z * sn, y, -this.tmp.x * sn + z * cn);
-      // …and leave one after the other as the section closes.
-      const enter = Math.min(1, Math.max(0, (o.weight - (0.5 * i) / this.bodies.length) / 0.5));
+      // …and leave one after the other as the section closes. Only then: on the way in the last ones would wait,
+      // half grown, for a visitor who stops at the start of the section.
+      const late = o.progress > 0.5 ? (0.5 * i) / this.bodies.length : 0;
+      const enter = Math.min(1, Math.max(0, (o.weight - late) / 0.5));
       const s = b.size * b.live.presence * enter * enter * (3 - 2 * enter) * Math.min(1, inwards * 2.5) * (1 + 0.06 * b.live.hover);
       b.holder.scale.setScalar(Math.max(s, 1e-4));
       b.path.scale.setScalar(b.live.a);
       b.path.rotation.x = k.incl - Math.PI / 2;
       b.path.material.uniforms.uAt.value = k.angle;
       b.path.material.uniforms.uDrawn.value = Math.min(1, Math.max(0, turn - 0.35) / 0.8) * 1.04;
-      b.path.material.uniforms.uDash.value = 1 - b.live.lit;
       b.path.material.uniforms.uOn.value = enter * b.live.presence * (1 + 0.5 * b.live.hover) * (1 - 0.6 * b.live.dim);
       b.holder.visible = s > 0.002;
       b.body.rotation.y += k.spin * o.dt;
-      if (b.moons) b.moons.rotation.y += 0.22 * o.dt;
+      if (b.moons) this.placeMoons(b, o.dt);
       if (b.clouds) b.clouds.rotation.y += k.spin * 0.35 * o.dt;
       const u = b.body.material.uniforms;
       if (b.clouds) u.uCloudTurn.value = (b.clouds.rotation.y - b.body.rotation.y) / (Math.PI * 2);
       u.uHover.value = b.live.hover;
       u.uDim.value = b.live.dim;
-      // Under the pointer, the first light shows on the undiscovered planet.
-      u.uLit.value = Math.max(b.live.lit, 0.3 * b.live.hover);
+      const event = b.def.look && LOOKS[b.def.look].event;
+      if (event === 'dawn') u.uLit.value = b.live.show;
+      if (event === 'votes') u.uVotes.value = b.live.show;
+      if (event === 'storm') u.uStorm.value = b.live.near;
+      if (event === 'beat') u.uWave.value = b.live.near;
+      if (b.wave) {
+        // The same clock as the light of the surface.
+        const t = Math.max(0, ((this.time.value * 0.95) % 1) - 0.1) / 0.9;
+        b.wave.visible = b.live.near > 0.01 && t > 0;
+        b.wave.scale.setScalar(1 + 2.2 * (1 - (1 - t) * (1 - t)));
+        b.wave.material.uniforms.uOn.value = 1.4 * b.live.near * (1 - t) * (1 - t);
+      }
       b.holder.getWorldPosition(b.world);
     });
   }
@@ -1103,9 +1156,85 @@ export class PlanetSystem {
       }
       u.uHover.value = 0;
       u.uDim.value = 0.35; // text may lie over it
+      u.uLit.value = 1;
+      u.uVotes.value = 1;
+      u.uStorm.value = u.uWave.value = 0;
       this.group.updateMatrixWorld();
       b.holder.getWorldPosition(b.world);
     }
+  }
+
+  /** A planet's small moons go round its ring, evenly spread. When the visitor is near they slide along it and
+   *  line up across the face of the planet, all six in view. */
+  private placeMoons(b: Body, dt: number) {
+    const moons = b.moons!;
+    const n = moons.count;
+    const near = b.live.near;
+    const s = moons.userData as { out?: number; to?: number[]; even?: boolean };
+    // The way out from the Moon, where the visitor stands. Gathered, they keep their place before them.
+    const out = b.orbit.angle - b.orbit.node;
+    moons.rotation.y += 0.22 * dt * (1 - near) - (out - (s.out ?? out)) * near;
+    s.out = out;
+    if (!near && s.even) return;
+    s.even = !near;
+    const { inner, outer } = LOOKS[b.def.look!].ring!;
+    const middle = out + moons.rotation.y;
+    const even = (i: number) => (i / n) * Math.PI * 2;
+    if (!near) s.to = undefined;
+    else if (!s.to) {
+      // Each one's place in the row and the short way to it, settled once: chosen again on the way, a moon could change
+      // sides and jump across the planet.
+      const off = Array.from({ length: n }, (_, i) => Math.atan2(Math.sin(even(i) - middle), Math.cos(even(i) - middle)));
+      const order = [...off].sort((p, q) => p - q);
+      s.to = off.map((o, i) => even(i) - o - middle + (order.indexOf(o) - (n - 1) / 2) * 0.46);
+    }
+    const size = 0.085 * (1 + 0.25 * near);
+    for (let i = 0; i < n; i++) {
+      const a = s.to ? even(i) + (middle + s.to[i] - even(i)) * near : even(i);
+      const r = (inner + outer) / 2;
+      moons.setMatrixAt(i, this.place.makeScale(size, size, size).setPosition(Math.cos(a) * r, 0, Math.sin(a) * r));
+    }
+    moons.instanceMatrix.needsUpdate = true;
+  }
+
+  /** The end of the journey: the planets come out from behind the Moon to both sides, in one line with it. */
+  private lineUp(weight: number, aspect: number, dt: number) {
+    this.group.position.set(0, 0, 0);
+    this.group.rotation.y = 0;
+    this.group.scale.setScalar(1);
+    const tall = aspect < 0.85;
+    const room = aspect - this.moonRadius;
+    const last = this.bodies.length - 1;
+    this.bodies.forEach((b, i) => {
+      this.dress(b, false);
+      b.path.visible = false;
+      const slot = Math.floor(i / 2);
+      const out = Math.min(1, Math.max(0, (weight - 0.1 * slot - 0.1) / 0.7));
+      // Across a wide screen, in line with the light of the hidden sun. A tall one has no room at the sides and
+      // text below: there they rise in an arc over the Moon.
+      const a = tall ? Math.PI / 2 + (0.5 - i / last) * 1.0 : (i % 2 ? 0 : Math.PI) - 0.245;
+      const rest = tall ? this.moonRadius * 1.27 : this.moonRadius + room * (0.2 + 0.29 * slot);
+      const size = tall ? this.moonRadius * 0.066 : room * (0.125 - 0.022 * slot);
+      const far = this.moonRadius * 0.5 + (rest - this.moonRadius * 0.5) * (1 - Math.pow(1 - out, 3));
+      // Behind the Moon at first; once clear of it, in front of the corona, which would bleach them.
+      const clear = Math.min(1, Math.max(0, (far - this.moonRadius) / (rest - this.moonRadius)));
+      b.holder.visible = out > 0;
+      b.holder.position.set(this.moonAt.x + Math.cos(a) * far, this.moonAt.y + Math.sin(a) * far, -1.6 + 1.9 * clear);
+      b.holder.scale.setScalar(size * Math.min(1, out * 4) + 1e-4);
+      b.body.rotation.y += b.orbit.spin * dt;
+      if (b.wave) b.wave.visible = false;
+      if (b.moons) this.placeMoons(b, dt);
+      const u = b.body.material.uniforms;
+      if (b.clouds) {
+        b.clouds.rotation.y += b.orbit.spin * 1.35 * dt;
+        u.uCloudTurn.value = (b.clouds.rotation.y - b.body.rotation.y) / (Math.PI * 2);
+      }
+      u.uHover.value = 0;
+      u.uDim.value = 0.25;
+      u.uLit.value = 1;
+    });
+    this.group.updateMatrixWorld();
+    for (const b of this.bodies) b.holder.getWorldPosition(b.world);
   }
 
   /** The parts a planet shows on its orbit, or as a horizon. */
@@ -1117,6 +1246,7 @@ export class PlanetSystem {
     if (b.clouds) b.clouds.geometry = g;
     if (b.ring) b.ring.visible = !ground;
     if (b.moons) b.moons.visible = !ground;
+    if (b.wave) b.wave.visible = false;
     b.holder.rotation.z = ground ? -1.35 : 0;
   }
 
